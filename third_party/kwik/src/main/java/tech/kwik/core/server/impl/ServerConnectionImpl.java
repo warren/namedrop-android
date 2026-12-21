@@ -449,8 +449,14 @@ public class ServerConnectionImpl extends QuicConnectionImpl implements ServerCo
         }
     }
 
+    // NameDrop patch (LGPL-3.0): see initTransportParameters.
+    private static final int MAX_UDP_PAYLOAD_SIZE = 1350;
+
     TransportParameters initTransportParameters() {
         TransportParameters parameters = new TransportParameters();
+        // NameDrop patch (LGPL-3.0): advertise 1350 instead of 1500; larger datagrams don't make it
+        // across the AWDL link reliably.
+        parameters.setMaxUdpPayloadSize(MAX_UDP_PAYLOAD_SIZE);
         parameters.setMaxIdleTimeout(configuration.maxIdleTimeout());
         parameters.setInitialMaxStreamDataBidiLocal(configuration.maxBidirectionalStreamBufferSize());
         parameters.setInitialMaxStreamDataBidiRemote(configuration.maxBidirectionalStreamBufferSize());

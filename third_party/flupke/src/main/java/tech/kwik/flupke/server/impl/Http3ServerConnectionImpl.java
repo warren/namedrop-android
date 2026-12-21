@@ -238,9 +238,13 @@ public class Http3ServerConnectionImpl extends Http3ConnectionImpl implements Ht
         String method = headersFrame.getPseudoHeader(HeadersFrame.PSEUDO_HEADER_METHOD);
         String scheme = headersFrame.getPseudoHeader(HeadersFrame.PSEUDO_HEADER_SCHEME);
         String path = headersFrame.getPseudoHeader(HeadersFrame.PSEUDO_HEADER_PATH);
+        // NameDrop patch (LGPL-3.0): iOS's AirDrop client sends no :scheme, :authority or Host (a
+        // scoped link-local address isn't a valid authority). Requiring them rejected every request,
+        // and the iPhone showed "Error Sharing". Only :method and :path are required now. Was:
+        // "(scheme == null || path == null || !hasValidAuthorityHeader(headersFrame) || !isValidPathFor(path, method))"
         if (method == null ||
                 (!method.equals("CONNECT") &&
-                        (scheme == null || path == null || !hasValidAuthorityHeader(headersFrame) || !isValidPathFor(path, method))) ||
+                        (path == null || !isValidPathFor(path, method))) ||
                 (method.equals("CONNECT") &&
                         headersFrame.getPseudoHeader(HeadersFrame.PSEUDO_HEADER_AUTHORITY) == null)) {
             // https://www.rfc-editor.org/rfc/rfc9114.html#name-request-pseudo-header-field

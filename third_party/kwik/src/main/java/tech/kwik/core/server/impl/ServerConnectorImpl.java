@@ -44,7 +44,6 @@ import tech.kwik.core.server.ServerConnectionConfig;
 import tech.kwik.core.server.ServerConnectionFactory;
 import tech.kwik.core.server.ServerConnector;
 import tech.kwik.core.util.Bytes;
-import tech.kwik.core.util.MemoryWatcher;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -158,7 +157,8 @@ public class ServerConnectorImpl implements ServerConnector {
 
         serverReceiveLoop = new Thread(this::receiveLoop, "server receive loop");
 
-        new MemoryWatcher(85, log);
+        // NameDrop patch (LGPL-3.0): MemoryWatcher removed; it uses java.lang.management, which
+        // Android doesn't have. Was: "new MemoryWatcher(85, log);"
 
         boolean connectionMigrationEnabled = System.getProperty("tech.kwik.server.connection-migration.enabled", "false").equalsIgnoreCase("true");
         if (connectionMigrationEnabled) {

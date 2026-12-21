@@ -23,4 +23,35 @@ comment, and is listed below. The unmodified sources are in the commit that adde
 
 ## Patches
 
-None yet.
+Each is marked in the source with `NameDrop patch (LGPL-3.0)`.
+
+### Kwik
+
+1. **Accept small Initial datagrams** (`server/impl/InitialPacketMinimumSizeFilter.java`). An
+   iPhone sends its first Initial in a datagram of about 1040 bytes, below RFC 9000's 1200.
+   The minimum is now 0. The limit guards against amplification on the open internet; this server
+   only listens on a phone-to-phone link.
+2. **Cap the probe-timeout backoff** (`recovery/RecoveryManager.java`). At most 2^3 times the
+   base probe timeout, and no more than 2 s unless the base itself is longer. On the AWDL link,
+   packets can stop for seconds, and unlimited doubling left a recovered path idle for 5-10 s.
+3. **Advertise max_udp_payload_size 1350** (`server/impl/ServerConnectionImpl.java`), not 1500.
+4. **No MemoryWatcher** (`server/impl/ServerConnectorImpl.java`, `util/MemoryWatcher.java`
+   deleted). It uses `java.lang.management`, which Android doesn't have.
+
+Not a source patch: Kwik's server drops a client whose first Initial carries fewer than 700 bytes
+of CRYPTO data when the ClientHello continues in a second Initial (the iPhone's post-quantum key
+share makes it span two). The app turns that check off with the system property
+`tech.kwik.core.min-crypto-data-check=disabled`.
+
+### Flupke
+
+1. **Accept requests without :scheme / :authority / Host**
+   (`server/impl/Http3ServerConnectionImpl.java`). iOS's AirDrop client sends only `:method` and
+   `:path`; Flupke rejected every request, and the iPhone showed "Error Sharing".
+2. **HTTP/3 client and WebTransport removed** (`Http3Client*`, `Http3ClientConnection*`,
+   `Http3SingleConnectionClient`, `impl/Http3ClientConnectionImpl`, `impl/Http3ConnectionFactory`,
+   `impl/Http3Response`, `impl/Http3SingleConnectionFactory`,
+   `impl/InterfaceBoundDatagramSocketFactory`, `webtransport/`). They are built on the desktop
+   JDK's `java.net.http` HTTP client, which Android doesn't have; this app only uses the server.
+3. **`java.net.http.HttpHeaders` stand-in** (`java/net/http/HttpHeaders.java`, new). The server
+   API uses this JDK class for headers; Android doesn't have it.

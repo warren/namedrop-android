@@ -40,6 +40,9 @@ public class InitialPacketMinimumSizeFilter extends BaseDatagramFilter {
         super(next, log);
     }
 
+    // NameDrop patch (LGPL-3.0): see processDatagram.
+    private static final int MINIMUM_DATAGRAM_SIZE = 0;
+
     @Override
     public void processDatagram(ByteBuffer data, PacketMetaData metaData) throws TransportError {
         data.mark();
@@ -48,9 +51,13 @@ public class InitialPacketMinimumSizeFilter extends BaseDatagramFilter {
         Version longHeaderPacketVersion = new Version(data.getInt());  // Field only represents version when long header packet
         data.rewind();
 
+        // NameDrop patch (LGPL-3.0): an iPhone sends its first Initial in a datagram of about 1040
+        // bytes, below the 1200 that RFC 9000 requires, and expects an answer. The minimum guards
+        // against amplification on the open internet; this server only listens on a phone-to-phone
+        // link, so accept any size. Was: "&& datagramLength < 1200".
         if (LongHeaderPacket.isLongHeaderPacket(flags, longHeaderPacketVersion)
                 && InitialPacket.isInitialType((flags & 0x30) >> 4, longHeaderPacketVersion)
-                && datagramLength < 1200) {
+                && datagramLength < MINIMUM_DATAGRAM_SIZE) {
             discard(data, metaData, "Initial packet is smaller than minimum size");
         }
         else {

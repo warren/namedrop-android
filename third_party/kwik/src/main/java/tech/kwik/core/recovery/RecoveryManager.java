@@ -216,9 +216,20 @@ public class RecoveryManager implements FrameReceivedListener<AckFrame>, Handsha
      * This method is defined in https://www.rfc-editor.org/rfc/rfc9002.html#name-setting-the-loss-detection-.
      * @return a <code>PnSpaceTime</code> object defining the next probe: its time and for which packet number space.
      */
+    // NameDrop patch (LGPL-3.0): limits for the probe timeout backoff.
+    private static final int MAX_PTO_BACKOFF_EXPONENT = 3;
+    private static final int MAX_PTO_MS = 2000;
+
+    private int ptoBackoff() {
+        return 1 << Integer.min(Integer.max(ptoCount, 0), MAX_PTO_BACKOFF_EXPONENT);
+    }
+
     private PnSpaceTime getPtoTimeAndSpace() {
         int ptoDuration = rttEstimater.getSmoothedRtt() + Integer.max(1, 4 * rttEstimater.getRttVar());
-        ptoDuration *= (int) (Math.pow(2, ptoCount));
+        // NameDrop patch (LGPL-3.0): cap the exponential backoff. On the AWDL link packets can stop
+        // for seconds; with unlimited doubling the probe gap grew to 5-10 s and a recovered path sat
+        // idle. Was: "ptoDuration *= (int) (Math.pow(2, ptoCount));"
+        ptoDuration = Integer.min(ptoDuration * ptoBackoff(), Integer.max(MAX_PTO_MS, ptoDuration));
 
         // The pseudo code in https://www.rfc-editor.org/rfc/rfc9002.html#name-setting-the-loss-detection- test for
         // ! ackElicitingInFlight() to determine whether peer is awaiting address validation. In a multi-threaded
@@ -247,7 +258,8 @@ public class RecoveryManager implements FrameReceivedListener<AckFrame>, Handsha
                 if (pnSpace == PnSpace.App) {
                     // https://www.rfc-editor.org/rfc/rfc9002.html#name-setting-the-loss-detection-
                     // "Include max_ack_delay and backoff for Application Data"
-                    ptoDuration += receiverMaxAckDelay * (int) (Math.pow(2, ptoCount));
+                    // NameDrop patch (LGPL-3.0): capped backoff, see above.
+                    ptoDuration += receiverMaxAckDelay * ptoBackoff();
                 }
                 Instant lastAckElicitingSent = lossDetectors[pnSpace.ordinal()].getLastAckElicitingSent();
                 if (lastAckElicitingSent != null && lastAckElicitingSent.plusMillis(ptoDuration).isBefore(ptoTime)) {
