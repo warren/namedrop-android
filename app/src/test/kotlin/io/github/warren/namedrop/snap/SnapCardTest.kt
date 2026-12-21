@@ -109,6 +109,6 @@ class SnapCardTest {
     fun ecpFrameLayout() {
         val frame = Snap.ecpFrame(Snap.ecpPayload())
         assertEquals(14, frame.size)
-        assertEquals("6A02890500010001C0FF", frame.copyOfRange(0, 10).toHex())
+        assertEquals("6A02890500010001FFFF", frame.copyOfRange(0, 10).toHex())
     }
 }

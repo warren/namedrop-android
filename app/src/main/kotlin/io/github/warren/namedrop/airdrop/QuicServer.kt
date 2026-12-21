@@ -1,11 +1,9 @@
 package io.github.warren.namedrop.airdrop
 
 import android.net.Network
-import android.util.Log
 import io.github.warren.namedrop.quietly
 import tech.kwik.agent15.TlsConstants
 import tech.kwik.core.QuicConnection
-import tech.kwik.core.log.BaseLogger
 import tech.kwik.core.server.ApplicationProtocolConnection
 import tech.kwik.core.server.ApplicationProtocolConnectionFactory
 import tech.kwik.core.server.ServerConnectionConfig
@@ -15,7 +13,6 @@ import tech.kwik.flupke.server.HttpServerRequest
 import tech.kwik.flupke.server.HttpServerResponse
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
-import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -141,30 +138,6 @@ class QuicServer(
     override fun close() {
         quietly { connector.close() }
         socket.close()
-    }
-
-    /** Kwik's log, to logcat under "Kwik" (warnings and connection-level info only). */
-    private class KwikLog : BaseLogger() {
-        init {
-            logWarning(true)
-            logInfo(true)
-        }
-
-        override fun log(message: String) {
-            Log.i(TAG, message)
-        }
-
-        override fun log(message: String, ex: Throwable) {
-            Log.w(TAG, message, ex)
-        }
-
-        override fun logWithHexDump(message: String, data: ByteArray, length: Int) = log(message)
-
-        override fun logWithHexDump(message: String, data: ByteBuffer, offset: Int, length: Int) = log(message)
-
-        companion object {
-            const val TAG = "Kwik"
-        }
     }
 
     companion object {

@@ -20,5 +20,5 @@ android {
 
 dependencies {
     api(project(":third_party:kwik"))
-    implementation(libs.qpack)
+    api(libs.qpack) // the app's HTTP/3 client uses the QPACK encoder/decoder too
 }

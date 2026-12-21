@@ -76,3 +76,36 @@ class MdnsPacketTest {
         assertEquals(List(7) { 0 }, answers(MdnsPacket.announce(uuid, address, goodbye = true)).map { it[3] })
     }
 }
+
+class MdnsParseTest {
+    @org.junit.Test
+    fun parsesOurOwnAnnouncement() {
+        val uuid = java.util.UUID.randomUUID()
+        val addr = java.net.Inet6Address.getByName("fe80::1234:5678") as java.net.Inet6Address
+        val answers = MdnsPacket.parse(MdnsPacket.announce(uuid, addr))
+        val srv = answers.single { it.srvPort == MdnsPacket.QUIC_PORT }
+        org.junit.Assert.assertTrue(srv.name.equals("$uuid._asquic._udp.local", ignoreCase = true))
+        val aaaa = answers.single { it.address != null }
+        org.junit.Assert.assertEquals(srv.srvTarget, aaaa.name)
+        org.junit.Assert.assertArrayEquals(addr.address, aaaa.address)
+    }
+
+    @org.junit.Test
+    fun followsCompressionPointers() {
+        // Response: SRV for "a.local" -> port 7, target = pointer to "local" in the owner name.
+        val owner = MdnsPacket.name("a.local") // 01 'a' 05 'local' 00, starting at offset 12
+        val rdata = byteArrayOf(0, 0, 0, 0, 0, 7, 0xC0.toByte(), 14) // target -> "local" at 12 + 2
+        val pkt = byteArrayOf(0, 0, 0x84.toByte(), 0, 0, 0, 0, 1, 0, 0, 0, 0) + owner +
+            byteArrayOf(0, 33, 0, 1, 0, 0, 0, 120, 0, rdata.size.toByte()) + rdata
+        val a = MdnsPacket.parse(pkt).single()
+        org.junit.Assert.assertEquals("a.local", a.name)
+        org.junit.Assert.assertEquals(7, a.srvPort)
+        org.junit.Assert.assertEquals("local", a.srvTarget)
+    }
+
+    @org.junit.Test
+    fun pointerLoopIsRejected() {
+        val pkt = byteArrayOf(0, 0, 0x84.toByte(), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0xC0.toByte(), 12)
+        org.junit.Assert.assertTrue(MdnsPacket.parse(pkt).isEmpty())
+    }
+}

@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_DEBUG_QUIC = "io.github.warren.namedrop.DEBUG_QUIC"
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
         const val ACTION_DEBUG_SETUP = "io.github.warren.namedrop.DEBUG_SETUP"
+        const val ACTION_DEBUG_READER = "io.github.warren.namedrop.DEBUG_READER"
     }
 
     private enum class NfcStatus { MISSING, OFF, READY }
@@ -140,12 +141,19 @@ class MainActivity : ComponentActivity() {
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
             ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
+            // --ez on true|false: keep the iPhone the card, so every bump tests our reader role
+            ACTION_DEBUG_READER -> {
+                EcpPoller.debugWeRead = intent.getBooleanExtra("on", true)
+                AppLog.i("debug: reader bias ${if (EcpPoller.debugWeRead) "on (00FF)" else "off (FFFF)"}")
+            }
             // --es step OVERLAY|LINK, or no extra to go back
             ACTION_DEBUG_SETUP -> previewStep = intent.getStringExtra("step")?.let { runCatching { SetupStep.valueOf(it) }.getOrNull() }
             ACTION_DEBUG_QUIC -> kotlin.concurrent.thread(name = "quic-self-test") {
                 val identity = io.github.warren.namedrop.identity.IdentityStore.loadOrCreate(this)
                 runCatching { AppLog.i(io.github.warren.namedrop.airdrop.QuicSelfTest.run(identity)) }
                     .onFailure { AppLog.e("QUIC self-test failed", it) }
+                runCatching { AppLog.i(io.github.warren.namedrop.airdrop.QuicSelfTest.runClient(identity)) }
+                    .onFailure { AppLog.e("reader client self-test failed", it) }
             }
             else -> return
         }

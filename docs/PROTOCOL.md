@@ -13,8 +13,9 @@ NameDrop, plus our own tests. They describe behaviour, byte layouts and timings,
 - **Our own no-root tests** on a Pixel 10 (Android 17, SDK 37) against an iPhone on iOS 26, 2026-12-20.
   Every "observed" timing below comes from those logs.
 
-Status: every step below has worked end to end with the Pixel as the **NFC card**. With the Pixel as
-the **NFC reader**, the handshake works, but no full swap has completed yet (see Open questions).
+Status: every step below has worked end to end with the Pixel as the **NFC card**. This app always
+makes the iPhone the reader, so the Pixel is always the card (2.5). The reader role (2.4, 4.4) is
+documented for reference; without root, our poll never caught an iPhone acting as the card.
 
 ---
 
@@ -33,7 +34,7 @@ END           reply acked -> close QUIC -> close Quick Share -> mosey0 goes away
 ```
 
 Either phone can be the NFC card. Whoever is the card also runs the QUIC **server**; the reader is
-the QUIC **client**. On the Pixel, all 4 successful swaps so far had the Pixel as the card.
+the QUIC **client**. This app always takes the card role (2.5), so the Pixel is always the server.
 
 ---
 
@@ -64,7 +65,7 @@ header
   the first two bytes work as a role bias:
   - `C0 FF` + 4 random bytes: either role can happen (namedrop-re's default; it also marks our frames
     in sniffs, since no Apple device starts with it).
-  - `FF FF` + random: forces the iPhone to read us, so we're always the card. Not tested in the no-root build.
+  - `FF FF` + random: forces the iPhone to read us, so we're always the card. **This app's choice** (2.5).
   - `00 FF` + random: the iPhone stays the card and we read it (namedrop-re uses this to send files).
 - namedrop-re alternates NameDrop and AirDrop bursts. Whether the AirDrop frame matters for contacts
   is not established.
@@ -167,6 +168,8 @@ The reader echoes key 2 in the resume.
 
 ### 2.4 Reader role
 
+Not used by this app (2.5). Kept for reference and for debug-build experiments.
+
 The same exchange with sides swapped, when our poll catches an iPhone that is acting as the card:
 
 1. Activation 1: SELECT boop → push our ServerInfo (timestamp = now) → get theirs (save its
@@ -175,8 +178,37 @@ The same exchange with sides swapped, when our poll catches an iPhone that is ac
    card emulation up about 1 s after its 6A88): SELECT → `00 CA 01 04 {0:"1.1", 4:sid}` → `90 00`.
 3. Then we're the QUIC **client**: find `<their UUID>._asquic._udp` on mosey0 and connect (4.4).
 
-**Observed:** a single bump can run **both roles**. The iPhone reads our card, and 1.5 s later our
-reader poll catches the iPhone too. The app must not let one role's failure tear down the other.
+**Observed (feasibility prototype):** a single bump can run **both roles**. The iPhone reads our
+card, and 1.5 s later our reader poll catches the iPhone too. The app must not let one role's
+failure tear down the other.
+
+### 2.5 Role strategy: the iPhone always reads
+
+**Decision:** every ECP payload starts with `FF FF`, so the iPhone always becomes the NFC reader
+and the Pixel is always the card. Both people still swap cards both ways: the NFC roles only decide
+who starts the handshake and who runs the QUIC server.
+
+**Why:**
+
+- **An unrooted Pixel can't reliably read an iPhone.** The reader-mode flags that put our ECP frame
+  on the air include hidden flag `0x1000`, and with it set the poll finds no tags at all. Dropping
+  it (flags `0x181`/`0x189`) still sends the frame, but in two bumps with a `00 FF` bias (2026-12-21)
+  our poll never found the iPhone, and the iPhone read us anyway.
+- **Under `C0 FF` some bumps would hang.** The iPhone compares our payload with its own random
+  value. With `C0 FF` it beats us roughly one bump in four, then waits as a card for a reader we
+  can't run, and nothing happens.
+- **The card role is proven.** It has completed every full swap so far, prototype and app,
+  including the first bump with `FF FF` (2026-12-21: SELECT to their card received in 5.9 s).
+- **It's simpler.** One path to build, test and support: our HCE card, our QUIC server, our mDNS
+  announcement. No client, browser or role arbitration in the shipping flow.
+
+**Cost:** if an iPhone ever drew a random value above `FF FF xx xx xx xx` it would stay the card
+and the bump would do nothing. The payload's last 4 bytes are random, so this is about a 1 in
+65,536 chance at worst; the next bump draws again.
+
+**What stays in the code:** the reader role (SNAP reader, HTTP/3 client, mDNS browser) is built and
+unit-tested, and reachable only in debug builds (`DEBUG_READER` turns on the `00 FF` bias and tag
+polling). If a no-root way to read an iPhone turns up, it can be switched back on.
 
 ---
 
@@ -342,6 +374,8 @@ h3 POST /Exchange         sent once the iPhone user taps Share (or Receive Only)
 
 ### 4.4 Reader role = client
 
+Not used by this app (2.5).
+
 1. Get the link up (5.1), then listen to mDNS on mosey0 for `<their UUID>._asquic._udp.local` (12–15 s budget).
 2. Connect QUIC to the scoped address and port it gives, presenting our cert as the client certificate.
 3. `/Hello` → `/Ask` (long timeout: the iPhone user decides here) → wait for our user's choice →
@@ -388,6 +422,8 @@ own activity is invisible, so the user can't answer it, and the iPhone gets Rece
 - Both orders work: the Pixel user can tap before or after the iPhone's card arrives.
 
 ### 5.4 Never let one role end the other's link
+
+Only applies when the reader role is on (debug builds; see 2.5).
 
 When both roles run in one bump, a reader-side failure (e.g. the first mosey0 flap) must not
 close Quick Share while the card side is still waiting for the iPhone's QUIC connection.
@@ -464,8 +500,9 @@ One identity per install, generated on the device. namedrop-re used scripts on a
 
 ## 8. Open questions
 
-- **Reader-role full swap** on the Pixel: the handshake and kick work, but no complete exchange is
-  confirmed yet with the Pixel as the QUIC client.
+- **Can an unrooted Pixel read an iPhone at all?** With flag `0x1000` its poll finds no tags; without
+  it and with a `00 FF` bias, the iPhone still read us (2.5). Unknown: other flag sets, longer
+  reader windows, or whether iOS reads `00 FF` the way namedrop-re describes.
 - Is `_airdrop._tcp` + `/Discover` needed for NameDrop, or only for classic AirDrop?
 - Does the AirDrop ECP frame help, or does the NameDrop frame alone do it?
 - Meanings of ServerInfo key 3.3 (token), 3.4 (what's signed), redirect key 1 (719/723), and the

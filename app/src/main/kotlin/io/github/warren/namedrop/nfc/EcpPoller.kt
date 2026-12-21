@@ -46,9 +46,16 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
         }
     }
 
-    private val turnOff: Runnable = Runnable {
-        disable()
-        if (running) handler.postDelayed(turnOn, OFF_MS)
+    private val turnOff: Runnable = object : Runnable {
+        override fun run() {
+            if (ReaderRole.holdsReaderMode()) {
+                // Reading an iPhone, or waiting for it to come back for the resume.
+                handler.postDelayed(this, BUSY_RECHECK_MS)
+                return
+            }
+            disable()
+            if (running) handler.postDelayed(turnOn, OFF_MS)
+        }
     }
 
     fun start() {
@@ -66,11 +73,13 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
     }
 
     private fun enable() {
-        val payload = Snap.ecpPayload()
+        val payload = Snap.ecpPayload(if (debugWeRead) Snap.BIAS_WE_READ else Snap.BIAS_IPHONE_READS)
         val extras = Bundle().apply { putByteArray(Snap.EXTRA_POLLING_LOOP_ANNOTATION, Snap.ecpFrame(payload)) }
         // NfcService ignores annotation changes when comparing configs, so vary the tech mask on
         // alternate bursts to force a real reconfiguration with the new payload.
-        val flags = BASE_FLAGS or (if (bursts % 2 == 1) NfcAdapter.FLAG_READER_NFC_V else 0)
+        // 0x1000 sends our frames but finds no tags; without it the reader can catch an iPhone card.
+        val base = if (debugWeRead) BASE_FLAGS and FLAG_POLLING_DISABLE.inv() else BASE_FLAGS
+        val flags = base or (if (bursts % 2 == 1) NfcAdapter.FLAG_READER_NFC_V else 0)
         try {
             adapter.enableReaderMode(activity, ::onTag, flags, extras)
             readerOn = true
@@ -92,17 +101,24 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
         }
     }
 
-    private fun onTag(tag: Tag) {
-        // An iPhone that stayed the card shows up here. Reader role is milestone 6.
-        handler.post { AppLog.i("reader caught a tag (${tag.techList.joinToString { it.substringAfterLast('.') }}); reader role not built yet") }
-    }
+    /**
+     * An iPhone that stayed the card. Only reachable in the debug reader experiment: normally
+     * 0x1000 keeps our poll from finding tags and the FF FF bias makes the iPhone read us.
+     */
+    private fun onTag(tag: Tag) = ReaderRole.onTag(tag, adapter)
 
     companion object {
+        /** Debug builds: 00 FF bias and tag polling on, to try reading an iPhone (PROTOCOL.md 2.4). */
+        @Volatile var debugWeRead = false
+
         const val ON_MS = 500L
         const val OFF_MS = 2_000L
         private const val BUSY_RECHECK_MS = 250L
 
-        /** Hidden flag that the working tests also set (shows as flags=0x1181 in NfcService). */
+        /**
+         * Hidden flag: the annotated frames still go out, but the poll finds no tags (seen on the
+         * Pixel 10). Fine for us, since the iPhone always reads (flags=0x1181 in NfcService).
+         */
         private const val FLAG_POLLING_DISABLE = 0x1000
 
         private const val BASE_FLAGS = NfcAdapter.FLAG_READER_NFC_A or

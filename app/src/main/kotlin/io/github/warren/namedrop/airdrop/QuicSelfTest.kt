@@ -4,6 +4,7 @@ import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.tls.SelfSignedCert
 import tech.kwik.agent15.TlsConstants
 import tech.kwik.core.QuicClientConnection
+import java.net.InetAddress
 import java.net.URI
 import java.security.KeyStore
 import java.time.Duration
@@ -48,6 +49,32 @@ object QuicSelfTest {
             client.close()
             val variant = if (likeIphone) ", X25519 share -> HelloRetryRequest" else ""
             return "QUIC self-test OK: TLS 1.3 handshake with our P-256 cert, split ClientHello$variant, $ms ms"
+        }
+    }
+
+    /** Reader role: our [AirDropClient] does /Hello, /Ask, /Exchange against our own server. */
+    fun runClient(identity: Identity, port: Int = 60194): String {
+        val cert = SelfSignedCert.create(identity.p256, "${UUID.randomUUID()}.local")
+        val handlers = AirDropHandlers(UUID.randomUUID(), "self-test", "self-test")
+        val card = OurCard("Self Test", AirDropHandlers.phoneHandle("15550100"), "BEGIN:VCARD\r\nFN:Self Test\r\nEND:VCARD\r\n".toByteArray())
+        val reply = OurCard("Reply", AirDropHandlers.emailHandle("r@example.com"), "BEGIN:VCARD\r\nFN:Reply\r\nEND:VCARD\r\n".toByteArray())
+        var got: ReceivedCard? = null
+        QuicServer(null, identity.p256.private, cert, handlers, events = object : QuicServer.Events {
+            override fun onExchange(transferId: String?, card: ReceivedCard?): ByteArray {
+                got = card
+                return AirDropHandlers.exchangeResponse(transferId, reply)
+            }
+        }, log = {}, port = port).use {
+            val start = System.nanoTime()
+            AirDropClient(InetAddress.getByName("::1"), port, null, identity.p256.private, cert, UUID.randomUUID(), "self-test", "self-test").use { c ->
+                c.connect()
+                c.hello()
+                c.ask()
+                val back = c.exchange(card)
+                check(got?.fullName == "Self Test") { "server didn't get our card" }
+                check(back?.vcard?.contentEquals(reply.vcard) == true) { "no card in the response" }
+            }
+            return "reader client self-test OK: /Hello /Ask /Exchange both ways over ::1, ${(System.nanoTime() - start) / 1_000_000} ms"
         }
     }
 }

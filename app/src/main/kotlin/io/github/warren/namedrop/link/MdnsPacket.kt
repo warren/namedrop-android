@@ -18,6 +18,7 @@ object MdnsPacket {
     private const val TYPE_PTR = 12
     private const val TYPE_SRV = 33
     private const val TYPE_TXT = 16
+    private const val TYPE_ANY = 255
     private const val CLASS_IN = 1
     private const val CLASS_IN_FLUSH = 0x8001
 
@@ -65,6 +66,106 @@ object MdnsPacket {
     }
 
     private class Record(val owner: String, val type: Int, val cls: Int, val ttl: Int, val data: ByteArray)
+
+    // --- Reader role: asking for the iPhone's listener and reading the answers ---
+
+    /** A multicast (QM) query for [name], type ANY. Sent from port 5353, so answers come multicast. */
+    fun query(name: String): ByteArray = ByteArrayOutputStream().apply {
+        u16(0) // id
+        u16(0) // flags: standard query
+        u16(1) // questions
+        u16(0)
+        u16(0)
+        u16(0)
+        write(name(name))
+        u16(TYPE_ANY)
+        u16(CLASS_IN)
+    }.toByteArray()
+
+    /** One resource record from a response; [srvPort]/[srvTarget] for SRV, [address] for AAAA. */
+    class Answer(val name: String, val type: Int, val srvPort: Int? = null, val srvTarget: String? = null, val address: ByteArray? = null)
+
+    /**
+     * The answer, authority and additional records of an mDNS response (questions skipped), with
+     * name compression. Returns an empty list for a query or anything malformed.
+     */
+    fun parse(packet: ByteArray): List<Answer> = runCatching {
+        val r = Reader(packet)
+        r.u16() // id
+        val flags = r.u16()
+        if (flags and 0x8000 == 0) return emptyList() // a query, not a response
+        val qd = r.u16()
+        val total = r.u16() + r.u16() + r.u16()
+        repeat(qd) {
+            r.name()
+            r.skip(4)
+        }
+        buildList {
+            repeat(total) {
+                val name = r.name()
+                val type = r.u16()
+                r.skip(2 + 4) // class, ttl
+                val len = r.u16()
+                val start = r.pos
+                when (type) {
+                    TYPE_SRV -> {
+                        r.skip(4)
+                        val port = r.u16()
+                        add(Answer(name, type, srvPort = port, srvTarget = r.name()))
+                    }
+                    TYPE_AAAA -> if (len == 16) add(Answer(name, type, address = packet.copyOfRange(start, start + 16)))
+                    else -> add(Answer(name, type))
+                }
+                r.pos = start + len
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private class Reader(val b: ByteArray) {
+        var pos = 0
+
+        fun u8(): Int {
+            if (pos >= b.size) throw IndexOutOfBoundsException("past the end")
+            return b[pos++].toInt() and 0xFF
+        }
+
+        fun u16() = (u8() shl 8) or u8()
+
+        fun skip(n: Int) {
+            pos += n
+            if (pos > b.size) throw IndexOutOfBoundsException("past the end")
+        }
+
+        /** A name, following compression pointers (at most 32, so loops end). */
+        fun name(): String {
+            val labels = mutableListOf<String>()
+            var at = pos
+            var jumped = false
+            var jumps = 0
+            while (true) {
+                if (at >= b.size) throw IndexOutOfBoundsException("name past the end")
+                val len = b[at].toInt() and 0xFF
+                when {
+                    len == 0 -> {
+                        if (!jumped) pos = at + 1
+                        return labels.joinToString(".")
+                    }
+                    len and 0xC0 == 0xC0 -> {
+                        if (at + 1 >= b.size || ++jumps > 32) throw IllegalStateException("bad pointer")
+                        val target = ((len and 0x3F) shl 8) or (b[at + 1].toInt() and 0xFF)
+                        if (!jumped) pos = at + 2
+                        jumped = true
+                        at = target
+                    }
+                    else -> {
+                        if (at + 1 + len > b.size) throw IndexOutOfBoundsException("label past the end")
+                        labels += String(b, at + 1, len, Charsets.UTF_8)
+                        at += 1 + len
+                    }
+                }
+            }
+        }
+    }
 
     /** A DNS name as length-prefixed labels, uncompressed. */
     fun name(dotted: String): ByteArray = ByteArrayOutputStream().apply {

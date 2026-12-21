@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import io.github.warren.namedrop.AppLog
 import io.github.warren.namedrop.R
+import io.github.warren.namedrop.airdrop.AirDropClient
 import io.github.warren.namedrop.airdrop.AirDropHandlers
 import io.github.warren.namedrop.airdrop.DiscoverServer
 import io.github.warren.namedrop.airdrop.QuicServer
@@ -51,6 +52,8 @@ object LinkController {
     private const val AFTER_PEER_CLOSE_MS = 1_500L
     private const val ANNOUNCE_EVERY_MS = 2_000L
     private const val NO_LINK_HINT_MS = 8_000L
+    /** Reader role: how long to look for the iPhone's listener over mDNS. */
+    private const val FIND_BUDGET_MS = 15_000L
 
     private lateinit var app: Context
     private lateinit var cm: ConnectivityManager
@@ -64,6 +67,9 @@ object LinkController {
     val isActive get() = _state.value != State.IDLE
 
     private var listener: UUID? = null
+    /** Reader role: the iPhone's listener, which we connect to as the client (PROTOCOL.md 4.4). */
+    @Volatile private var peer: UUID? = null
+    @Volatile private var client: Thread? = null
     private var watcher: MoseyWatcher? = null
     private var network: Network? = null
     private var ifName: String? = null
@@ -93,9 +99,21 @@ object LinkController {
 
     /** Card role: the iPhone resumed the SNAP session, so NFC is finished and the link can open. */
     fun onHandshakeDone(listenerUuid: UUID?) = link.post {
-        if (_state.value != State.IDLE) return@post
         if (listenerUuid == null) return@post AppLog.e("handshake done but no listener UUID; not opening the link")
+        open(listenerUuid, null)
+    }
+
+    /**
+     * Reader role: the iPhone resumed as the card. We open the link the same way and keep our
+     * server and announcements up ([ours] is the listener UUID we gave it, so it may connect to us
+     * too), and also connect to its listener [theirs] as the client.
+     */
+    fun onReaderHandshakeDone(ours: UUID, theirs: UUID) = link.post { open(ours, theirs) }
+
+    private fun open(listenerUuid: UUID, peerUuid: UUID?) {
+        if (_state.value != State.IDLE) return
         listener = listenerUuid
+        peer = peerUuid
         openedAt = System.currentTimeMillis()
         announcements = 0
         linkSeen = false
@@ -114,6 +132,7 @@ object LinkController {
         }
         link.postDelayed(noLinkHint, NO_LINK_HINT_MS)
         rescheduleTimeout(LINK_TIMEOUT_MS)
+        if (peerUuid != null) startClient(peerUuid)
     }
 
     private val noLinkHint = Runnable {
@@ -132,6 +151,7 @@ object LinkController {
         ifName = lp.interfaceName
         linkSeen = true
         val bound = cm.bindProcessToNetwork(n)
+        publishLink(n)
         AppLog.i("${lp.interfaceName} up (network $n) +${since()} ms; process bound: $bound")
         try {
             announcer = MdnsAnnouncer(n, lp.interfaceName!!)
@@ -158,6 +178,7 @@ object LinkController {
         if (n != network) return
         AppLog.i("$ifName gone (network $n) +${since()} ms; waiting for it to come back")
         stopServices()
+        publishLink(null)
         if (_state.value == State.UP) _state.value = State.OPENING
     }
 
@@ -246,28 +267,113 @@ object LinkController {
         if (name != null) main.post {
             cover.setText(app.getString(if (cover.isAsking) R.string.cover_got_ask else R.string.cover_got, name))
         }
-        val share = try {
-            choice.get(CONSENT_WAIT_MS, TimeUnit.MILLISECONDS)
-        } catch (_: TimeoutException) {
-            AppLog.i("no answer in ${CONSENT_WAIT_MS / 1000} s: Receive Only")
-            false
-        } catch (_: Exception) {
-            false
-        }
-        val ours = if (share) MyCard.card.value?.toOurCard() else null
+        val ours = if (waitForChoice()) MyCard.card.value?.toOurCard() else null
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
-        main.post {
-            cover.endAsk()
-            cover.setText(
-                when {
-                    name != null && ours != null -> app.getString(R.string.cover_swapped, name)
-                    name != null -> app.getString(R.string.cover_got, name)
-                    ours != null -> app.getString(R.string.cover_sent)
-                    else -> app.getString(R.string.cover_done)
-                },
-            )
-        }
+        showResult(name, ours != null)
         return AirDropHandlers.exchangeResponse(transferId, ours)
+    }
+
+    // --- Reader role: the client side ---
+
+    private val linkLock = java.util.concurrent.locks.ReentrantLock()
+    private val linkChanged = linkLock.newCondition()
+    @Volatile private var clientNetwork: Network? = null
+
+    /** Tells the client thread which mosey0 to search on (null: none right now). */
+    private fun publishLink(n: Network?) {
+        clientNetwork = n
+        linkLock.lock()
+        try { linkChanged.signalAll() } finally { linkLock.unlock() }
+    }
+
+    private fun startClient(theirs: UUID) {
+        client = Thread({ runClient(theirs) }, "airdrop-client").apply { start() }
+    }
+
+    /**
+     * Finds the iPhone's listener on mosey0 and does /Hello, /Ask, /Exchange. Rides out flaps:
+     * when mosey0 changes, searches again on the new one. A failure here only logs: the card
+     * side may still be working, and the link timeout ends everything (PROTOCOL.md 5.4).
+     */
+    private fun runClient(theirs: UUID) {
+        val start = android.os.SystemClock.uptimeMillis()
+        val deadline = start + FIND_BUDGET_MS
+        fun now() = android.os.SystemClock.uptimeMillis()
+        fun alive() = peer == theirs && _state.value != State.CLOSING && _state.value != State.IDLE
+        while (alive() && now() < deadline) {
+            val n = clientNetwork
+            val ifn = ifName
+            if (n == null || ifn == null) {
+                linkLock.lock()
+                try { linkChanged.await(250, TimeUnit.MILLISECONDS) } finally { linkLock.unlock() }
+                continue
+            }
+            val found = try {
+                MdnsBrowser(n, ifn).use { it.find(theirs, deadline, ::now) { alive() && clientNetwork == n } }
+            } catch (e: Exception) {
+                AppLog.e("reader: mDNS browse on $ifn", e)
+                Thread.sleep(250)
+                continue
+            } ?: continue
+            AppLog.i("reader: found ${theirs.toString().uppercase()} at ${found.address.hostAddress} port ${found.port} +${since()} ms")
+            if (exchangeAsClient(found, n)) return
+        }
+        if (alive()) AppLog.i("reader: gave up after ${(now() - start) / 1000} s (the card side may still finish)")
+    }
+
+    /** True when done (swapped, or failed past the point where retrying makes sense). */
+    private fun exchangeAsClient(found: MdnsBrowser.Found, n: Network): Boolean {
+        val c = AirDropClient(found.address, found.port, n, identity.p256.private, cert, listener!!, deviceName(), android.os.Build.MODEL)
+        var helloDone = false
+        try {
+            c.connect()
+            c.hello()
+            helloDone = true
+            AppLog.i("reader: /Hello OK +${since()} ms")
+            link.post(::askUser)
+            c.ask()
+            AppLog.i("reader: /Ask accepted by the iPhone +${since()} ms")
+            link.post { rescheduleTimeout(CONSENT_WAIT_MS + 10_000) }
+            val share = waitForChoice()
+            val ours = if (share) MyCard.card.value?.toOurCard() else null
+            AppLog.i(if (ours != null) "reader: sending our card (${ours.vcard.size} B)" else "reader: sending Receive Only")
+            val theirs = c.exchange(ours)
+            val name = theirs?.let {
+                val saved = ReceivedCards.save(app, it)
+                AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B) as the reader")
+                saved.name
+            }
+            if (theirs == null) AppLog.i("reader: the iPhone chose Receive Only")
+            showResult(name, ours != null)
+            link.postDelayed(finish, AFTER_PEER_CLOSE_MS)
+            return true
+        } catch (e: Exception) {
+            AppLog.e("reader: exchange failed${if (helloDone) " after /Hello" else ""}", e)
+            return helloDone
+        } finally {
+            c.close()
+        }
+    }
+
+    private fun waitForChoice(): Boolean = try {
+        choice.get(CONSENT_WAIT_MS, TimeUnit.MILLISECONDS)
+    } catch (_: TimeoutException) {
+        AppLog.i("no answer in ${CONSENT_WAIT_MS / 1000} s: Receive Only")
+        false
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun showResult(name: String?, sent: Boolean) = main.post {
+        cover.endAsk()
+        cover.setText(
+            when {
+                name != null && sent -> app.getString(R.string.cover_swapped, name)
+                name != null -> app.getString(R.string.cover_got, name)
+                sent -> app.getString(R.string.cover_sent)
+                else -> app.getString(R.string.cover_done)
+            },
+        )
     }
 
     private val finish = Runnable { close("exchange done") }
@@ -296,6 +402,9 @@ object LinkController {
         watcher = null
         cm.bindProcessToNetwork(null)
         listener = null
+        peer = null
+        client = null
+        clientNetwork = null
         main.post {
             cover.hide()
             runCatching { QuickShare.close(app) }.onFailure { AppLog.e("couldn't bring the app back", it) }

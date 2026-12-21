@@ -29,6 +29,7 @@ object NfcState {
             // Called inside processCommandApdu: defer logging until the response has gone out.
             main.post { onEvent(event) }
         }
+        ReaderRole.init(identity)
         AppLog.i("identity ready (ed25519 ${if (identity.hasEd25519) "yes" else "no, random signature"})")
     }
 

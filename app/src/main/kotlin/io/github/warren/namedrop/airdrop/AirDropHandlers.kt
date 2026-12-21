@@ -21,8 +21,7 @@ class AirDropHandlers(
 ) {
     class BadRequest(message: String) : Exception(message)
 
-    private fun parse(body: ByteArray): Map<*, *> =
-        runCatching { BinaryPlist.decode(body) as Map<*, *> }.getOrElse { throw BadRequest("body isn't a plist dictionary: $it") }
+    private fun parse(body: ByteArray): Map<*, *> = parsePlist(body)
 
     /** /Hello: answer with our listener UUID, echoing the feature flags and context. */
     fun hello(body: ByteArray): ByteArray {
@@ -44,12 +43,8 @@ class AirDropHandlers(
     }
 
     /** Reads the iPhone's card from an /Exchange request; null if it chose Receive Only. */
-    fun exchangeRequest(body: ByteArray): Pair<String?, ReceivedCard?> {
-        val req = parse(body)
-        val id = transferId(req)
-        val vcard = req["VCardData"] as? ByteArray ?: return id to null
-        return id to ReceivedCard(id, req["FullName"] as? String, req["Handle"] as? Map<*, *>, vcard)
-    }
+    fun exchangeRequest(body: ByteArray): Pair<String?, ReceivedCard?> = parseExchangeBody(body)
+
 
     /** /Discover on the classic AirDrop service (HTTPS/1.1, port 8770). */
     fun discover(): ByteArray = BinaryPlist.encode(
@@ -62,13 +57,28 @@ class AirDropHandlers(
         ),
     )
 
-    private fun transferId(req: Map<*, *>): String? = when (val t = req["TransferID"]) {
-        is Map<*, *> -> t["id"] as? String
-        is String -> t
-        else -> null
-    }
 
     companion object {
+        private fun parsePlist(body: ByteArray): Map<*, *> =
+            runCatching { BinaryPlist.decode(body) as Map<*, *> }.getOrElse { throw BadRequest("body isn't a plist dictionary: $it") }
+
+        private fun transferId(req: Map<*, *>): String? = when (val t = req["TransferID"]) {
+            is Map<*, *> -> t["id"] as? String
+            is String -> t
+            else -> null
+        }
+
+        /** An /Exchange body (request or response, same shape): the transfer id and the card, if any. */
+        fun parseExchangeBody(body: ByteArray): Pair<String?, ReceivedCard?> {
+            val req = parsePlist(body)
+            val id = transferId(req)
+            val vcard = req["VCardData"] as? ByteArray ?: return id to null
+            return id to ReceivedCard(id, req["FullName"] as? String, req["Handle"] as? Map<*, *>, vcard)
+        }
+
+        /** The card in an /Exchange response (reader role), or null for Receive Only. */
+        fun parseExchange(body: ByteArray): ReceivedCard? = parseExchangeBody(body).second
+
         /** The /Exchange response: the transfer id, plus our card unless [ours] is null (Receive Only). */
         fun exchangeResponse(transferId: String?, ours: OurCard?): ByteArray {
             val map = linkedMapOf<String, Any>("TransferID" to linkedMapOf("id" to (transferId ?: "")))
@@ -79,6 +89,32 @@ class AirDropHandlers(
             }
             return BinaryPlist.encode(map)
         }
+
+        // --- Client side (reader role): the requests an iPhone sends when it's the client ---
+
+        fun helloRequest(transferId: String): ByteArray = BinaryPlist.encode(
+            linkedMapOf(
+                "id" to linkedMapOf("id" to transferId),
+                "featureFlags" to 3L,
+                "contextType" to linkedMapOf("unknown" to emptyMap<String, Any>()),
+            ),
+        )
+
+        fun askRequest(transferId: String, sender: UUID, computerName: String, modelName: String): ByteArray = BinaryPlist.encode(
+            linkedMapOf(
+                "TransferID" to linkedMapOf("id" to transferId),
+                "TransferType" to linkedMapOf("exchange" to linkedMapOf("type" to "vcf")),
+                "SenderID" to sender.toString().uppercase(Locale.US),
+                "SenderComputerName" to computerName,
+                "SenderModelName" to modelName,
+                "Items" to emptyList<Any>(),
+                "Files" to emptyList<Any>(),
+                "ConvertMediaFormats" to false,
+            ),
+        )
+
+        /** The /Exchange request has the response's shape: our card, or the transfer id alone. */
+        fun exchangeRequestBody(transferId: String, ours: OurCard?) = exchangeResponse(transferId, ours)
 
         /** `{ phone: { _0: digits } }` or `{ email: { _0: address } }`. Without one, iOS drops our card. */
         fun phoneHandle(digits: String) = linkedMapOf("phone" to linkedMapOf("_0" to digits))

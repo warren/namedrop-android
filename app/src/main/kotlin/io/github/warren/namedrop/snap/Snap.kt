@@ -83,6 +83,35 @@ object Snap {
         ((Cbor.decode(bytes) as Map<*, *>)[4L] as Long).toInt()
     }.getOrNull()
 
+    // --- Reader side ---
+
+    /** SELECT the boop applet. */
+    val SELECT_BOOP: ByteArray = hex("00A404000E") + BOOP_AID + hex("00")
+
+    /** GET DATA push (`00 CA 01 <p2> Lc data 00`): P2 03 = ServerInfo or capabilities, 04 = resume. */
+    fun getData(p2: Int, data: ByteArray): ByteArray {
+        require(data.size in 1..255) { "push of ${data.size} bytes doesn't fit a short APDU" }
+        return hex("00CA01") + byteArrayOf(p2.toByte(), data.size.toByte()) + data + hex("00")
+    }
+
+    /** The reader's capabilities (85 bytes), which the card hands back on resume. */
+    fun capabilities(label: String = LABEL_SNAP): ByteArray = Cbor.encode(
+        linkedMapOf(
+            0 to VERSION,
+            1 to label,
+            2 to emptyList<Any>(),
+            3 to linkedMapOf(5 to 2, "RPKnownIdentityKey" to 0, "RPSupportsApplicationLabelKey" to 1),
+        ),
+    )
+
+    /** Session id from a redirect body {1: 719, 2: session id}, or null. */
+    fun parseRedirect(bytes: ByteArray): Int? = runCatching {
+        ((Cbor.decode(bytes) as Map<*, *>)[2L] as Long).toInt()
+    }.getOrNull()
+
+    /** Resume request body {0: "1.1", 4: session id}. */
+    fun resume(sessionId: Int): ByteArray = Cbor.encode(linkedMapOf(0 to VERSION, 4 to sessionId))
+
     // --- ECP (Enhanced Contactless Polling) ---
 
     /** Reader-mode extra that makes the controller send a custom frame in its NFC-A poll. */
@@ -92,12 +121,18 @@ object Snap {
 
     /**
      * Role bias, the payload's first two bytes. The iPhone compares the payload with its own
-     * random value: higher makes it the reader (we're the card). C0 FF lets either role happen.
+     * random value: higher makes it the reader (we're the card).
+     *
+     * FF FF: the iPhone always reads us (PROTOCOL.md 2.5). Without root our poll can't find an
+     * iPhone that stays the card, so a bump where we'd have to read it would hang.
      */
-    val BIAS_EITHER = hex("C0FF")
+    val BIAS_IPHONE_READS = hex("FFFF")
+
+    /** Asks the iPhone to stay the card so we read it (debug: reader-role experiments). */
+    val BIAS_WE_READ = hex("00FF")
 
     /** A fresh 6-byte payload. It must change on every burst or iOS ignores the frame. */
-    fun ecpPayload(bias: ByteArray = BIAS_EITHER, random: Random = Random.Default): ByteArray =
+    fun ecpPayload(bias: ByteArray = BIAS_IPHONE_READS, random: Random = Random.Default): ByteArray =
         bias + random.nextBytes(6 - bias.size)
 
     /** The 14-byte NameDrop ECP frame (the controller appends CRC_A). */
