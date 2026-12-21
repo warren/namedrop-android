@@ -55,3 +55,7 @@ share makes it span two). The app turns that check off with the system property
    JDK's `java.net.http` HTTP client, which Android doesn't have; this app only uses the server.
 3. **`java.net.http.HttpHeaders` stand-in** (`java/net/http/HttpHeaders.java`, new). The server
    API uses this JDK class for headers; Android doesn't have it.
+
+## Fonts
+
+`inter/`: Inter, the app's typeface (SIL Open Font License 1.1, not LGPL). See `inter/README.md`.

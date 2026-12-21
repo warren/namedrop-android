@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import io.github.warren.namedrop.settings.SettingsIcon
+import io.github.warren.namedrop.settings.SettingsScreen
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,6 +38,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.style.TextAlign
+import io.github.warren.namedrop.ui.Chevron
+import io.github.warren.namedrop.ui.LargeTitle
+import io.github.warren.namedrop.ui.Monogram
+import io.github.warren.namedrop.ui.PillButton
+import io.github.warren.namedrop.ui.Section
+import io.github.warren.namedrop.ui.SectionRow
+import io.github.warren.namedrop.ui.ValueRow
+import io.github.warren.namedrop.ui.theme.Ios
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +81,9 @@ class MainActivity : ComponentActivity() {
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
         const val ACTION_DEBUG_SETUP = "io.github.warren.namedrop.DEBUG_SETUP"
         const val ACTION_DEBUG_READER = "io.github.warren.namedrop.DEBUG_READER"
+
+        private const val PREFS_UI = "ui"
+        private const val KEY_DETAILS = "show_details"
     }
 
     private enum class NfcStatus { MISSING, OFF, READY }
@@ -71,9 +95,14 @@ class MainActivity : ComponentActivity() {
     private var canOverlay by mutableStateOf(false)
     private var linkGranted by mutableStateOf(false)
     private var previewStep by mutableStateOf<SetupStep?>(null) // debug builds: show one setup step
+    private val uiPrefs by lazy { getSharedPreferences(PREFS_UI, MODE_PRIVATE) }
+    /** Status rows and the log. Hidden by default; a switch in Settings shows them. */
+    private var showDetails by mutableStateOf(false)
+    private var settingsOpen by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showDetails = uiPrefs.getBoolean(KEY_DETAILS, false)
         enableEdgeToEdge()
         adapter?.let { a -> poller = EcpPoller(this, a).also { it.onStatus = { s -> pollStatus = s } } }
         handleDebugIntent(intent)
@@ -110,6 +139,18 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(insets),
                         )
                     }
+                    return@NameDropTheme
+                }
+                if (settingsOpen) {
+                    BackHandler { settingsOpen = false }
+                    SettingsScreen(
+                        showDetails = showDetails,
+                        onShowDetails = {
+                            showDetails = it
+                            uiPrefs.edit { putBoolean(KEY_DETAILS, it) }
+                        },
+                        onBack = { settingsOpen = false },
+                    )
                     return@NameDropTheme
                 }
                 HomeScreen(
@@ -195,49 +236,83 @@ class MainActivity : ComponentActivity() {
         val link by LinkController.state.collectAsState()
         val card by ReceivedCards.latest.collectAsState()
 
-        Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(insets)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                // With no card yet, the form is open right away (no extra tap).
-                val hasCard = MyCard.card.collectAsState().value != null
-                MyCardSection(
-                    onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") },
-                    startTyping = !hasCard,
-                )
-                when (nfcStatus) {
-                    NfcStatus.MISSING -> Text(stringResource(R.string.nfc_missing))
-                    NfcStatus.OFF -> {
-                        Text(stringResource(R.string.nfc_off), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = onOpenNfcSettings) { Text(stringResource(R.string.nfc_settings)) }
-                    }
-                    NfcStatus.READY -> Text(stringResource(R.string.hold_near))
-                }
-                StatusRow(stringResource(R.string.status_nfc), pollStatus)
-                StatusRow(stringResource(R.string.status_handshake), phase.label())
-                StatusRow(stringResource(R.string.status_link), link.name.lowercase())
-                card?.let { c ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(R.string.card_received, c.name), style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { onOpenCard(c) }) { Text(stringResource(R.string.card_open)) }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Ios.colors.groupedBackground)
+                .systemBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            LargeTitle(stringResource(R.string.app_name), trailing = {
+                IconButton(onClick = { settingsOpen = true }) {
+                    CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) {
+                        SettingsIcon(stringResource(R.string.settings))
                     }
                 }
-                Text(stringResource(R.string.log_title), style = MaterialTheme.typography.titleSmall)
-                val listState = rememberLazyListState()
-                LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.lastIndex) }
-                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    items(log) { line ->
-                        Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            })
+            // With no card yet, the form is open right away (no extra tap).
+            val hasCard = MyCard.card.collectAsState().value != null
+            MyCardSection(
+                onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") },
+                startTyping = !hasCard,
+            )
+            when (nfcStatus) {
+                NfcStatus.MISSING -> Hint(stringResource(R.string.nfc_missing))
+                NfcStatus.OFF -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(R.string.nfc_off),
+                        style = Ios.type.headline,
+                        color = Ios.colors.destructive,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                    )
+                    PillButton(
+                        stringResource(R.string.nfc_settings),
+                        onClick = onOpenNfcSettings,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+                NfcStatus.READY -> Hint(stringResource(R.string.hold_near))
+            }
+            card?.let { c ->
+                Section(header = stringResource(R.string.received_title)) {
+                    SectionRow(onClick = { onOpenCard(c) }) {
+                        Monogram(c.name, 44.dp)
+                        Text(c.name, style = Ios.type.headline, color = Ios.colors.label, modifier = Modifier.weight(1f))
+                        Chevron()
+                    }
+                }
+            }
+            if (showDetails) {
+                Section(header = stringResource(R.string.details_title)) {
+                    ValueRow(stringResource(R.string.status_nfc), pollStatus, divider = true)
+                    ValueRow(stringResource(R.string.status_handshake), phase.label(), divider = true)
+                    ValueRow(stringResource(R.string.status_link), link.name.lowercase())
+                }
+                Section(header = stringResource(R.string.log_title)) {
+                    SectionRow {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            log.forEach { line ->
+                                Text(line, style = Ios.type.caption, fontFamily = FontFamily.Monospace, color = Ios.colors.secondaryLabel)
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    /** Centred secondary text, like an iOS empty-state hint. */
+    @Composable
+    private fun Hint(text: String) = Text(
+        text,
+        style = Ios.type.callout,
+        color = Ios.colors.secondaryLabel,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+    )
 
     /** The command usually runs on a computer: send it there (email, Quick Share, a notes app…). */
     private fun shareCommand() {
@@ -259,13 +334,6 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(view) }.onFailure { AppLog.e("no app to open the card", it) }
     }
 
-    @Composable
-    private fun StatusRow(label: String, value: String) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(value, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
 
     private fun SnapCard.Phase.label() = when (this) {
         SnapCard.Phase.IDLE -> "waiting for an iPhone"
