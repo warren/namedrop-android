@@ -20,7 +20,7 @@ class ImportCardActivity : Activity() {
             Toast.makeText(this, R.string.mycard_import_failed, Toast.LENGTH_LONG).show()
         } else {
             MyCard.save(this, card)
-            AppLog.i("your card is now ${card.fullName}'s (shared in, ${card.vcard.size} B)")
+            AppLog.i("your card is now ${card.fullName}'s (shared in)")
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         finish()

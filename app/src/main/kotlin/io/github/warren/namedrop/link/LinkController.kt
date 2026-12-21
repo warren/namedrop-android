@@ -20,6 +20,7 @@ import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.TestCard
+import io.github.warren.namedrop.mycard.toOurCard
 import io.github.warren.namedrop.tls.SelfSignedCert
 import io.github.warren.namedrop.quietly
 import kotlinx.coroutines.flow.MutableStateFlow

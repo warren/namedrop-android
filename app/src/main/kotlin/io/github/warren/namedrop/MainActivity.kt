@@ -22,6 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import io.github.warren.namedrop.settings.SettingsIcon
@@ -251,7 +254,13 @@ class MainActivity : ComponentActivity() {
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            LargeTitle(stringResource(R.string.app_name), trailing = {
+            LargeTitle(stringResource(R.string.title_on), after = {
+                Image(
+                    painterResource(R.drawable.android_head),
+                    contentDescription = stringResource(R.string.title_android),
+                    modifier = Modifier.height(30.dp).alignBy { it.measuredHeight },
+                )
+            }, trailing = {
                 IconButton(onClick = { settingsOpen = true }) {
                     CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) {
                         SettingsIcon(stringResource(R.string.settings))

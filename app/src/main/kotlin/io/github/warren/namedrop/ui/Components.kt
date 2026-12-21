@@ -1,10 +1,12 @@
 package io.github.warren.namedrop.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -60,7 +64,14 @@ private val RowCorner = 12.dp
 
 /** A large left-aligned title with optional controls on the right, like an iOS navigation bar. */
 @Composable
-fun LargeTitle(text: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, trailing: (@Composable RowScope.() -> Unit)? = null) {
+fun LargeTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    /** Drawn after the text, its bottom on the text's baseline (e.g. a logo). */
+    after: (@Composable RowScope.() -> Unit)? = null,
+) {
     Column(modifier.fillMaxWidth().padding(horizontal = ScreenMargin)) {
         if (leading != null || trailing != null) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -69,7 +80,10 @@ fun LargeTitle(text: String, modifier: Modifier = Modifier, leading: (@Composabl
                 trailing?.invoke(this)
             }
         }
-        Text(text, style = Ios.type.largeTitle, color = Ios.colors.label, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        Row(Modifier.padding(top = 2.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text, style = Ios.type.largeTitle, color = Ios.colors.label, modifier = Modifier.alignByBaseline())
+            after?.invoke(this)
+        }
     }
 }
 
@@ -259,11 +273,12 @@ fun RowTextField(
     placeholder: String,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    singleLine: Boolean = true,
 ) {
     val style = Ios.type.body.copy(color = Ios.colors.label)
     BasicTextField(
         state = state,
-        lineLimits = TextFieldLineLimits.SingleLine,
+        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = 3),
         textStyle = style,
         cursorBrush = SolidColor(Ios.colors.tint),
         keyboardOptions = keyboardOptions,
@@ -275,4 +290,31 @@ fun RowTextField(
             }
         },
     )
+}
+
+/** The contact photo in a circle, or the [Monogram] when there is none. */
+@Composable
+fun Avatar(name: String, photo: ByteArray?, size: Dp, modifier: Modifier = Modifier) {
+    val bitmap = remember(photo) {
+        photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+    }
+    if (bitmap == null) return Monogram(name, size, modifier)
+    Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.size(size).clip(CircleShape))
+}
+
+/** iOS's red minus and green plus circles, as in Contacts' edit mode. */
+@Composable
+fun EditCircle(add: Boolean, modifier: Modifier = Modifier, description: String? = null, onClick: (() -> Unit)? = null) {
+    val fill = if (add) Ios.colors.success else Ios.colors.destructive
+    Canvas(
+        modifier
+            .size(22.dp)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = description, onClick = onClick) else Modifier),
+    ) {
+        drawCircle(fill)
+        val bar = size.width * 0.5f
+        val w = size.width * 0.1f
+        drawLine(Color.White, Offset(center.x - bar / 2, center.y), Offset(center.x + bar / 2, center.y), strokeWidth = w, cap = StrokeCap.Round)
+        if (add) drawLine(Color.White, Offset(center.x, center.y - bar / 2), Offset(center.x, center.y + bar / 2), strokeWidth = w, cap = StrokeCap.Round)
+    }
 }

@@ -1,21 +1,60 @@
 package io.github.warren.namedrop.mycard
 
+import io.github.warren.namedrop.mycard.ContactCard.Label
+import io.github.warren.namedrop.mycard.ContactCard.Labeled
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class VCardTest {
+    private val full = ContactCard(
+        firstName = "Ada Byron", lastName = "Lovelace", company = "Analytical; Engines", jobTitle = "Programmer",
+        phones = listOf(Labeled(Label.MOBILE, "+1 (555) 010-2030"), Labeled(Label.WORK, "555 0199")),
+        emails = listOf(Labeled(Label.HOME, "ada@example.com"), Labeled(Label.WORK, "ada@work.example")),
+        url = "https://example.com/ada",
+        address = ContactCard.Address("1 Test St, Apt 2", "Testville", "CA", "94000", "United States"),
+        birthday = LocalDate.of(1815, 12, 10), note = "line one\nline two",
+        photo = ByteArray(3000) { (it * 7).toByte() }.also { it[0] = 0xFF.toByte(); it[1] = 0xD8.toByte() },
+    )
+
     @Test
-    fun builtCardParsesBack() {
-        val bytes = VCard.build("Ada Byron Lovelace", "+1 (555) 010-2030", "ada@example.com")
+    fun everyFieldRoundTrips() {
+        val bytes = VCard.write(full)
         val text = String(bytes)
-        assert(text.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lovelace;Ada Byron;;;\r\nFN:Ada Byron Lovelace\r\n")) { text }
-        val p = VCard.parse(bytes)
-        assertEquals("Ada Byron Lovelace", p.fullName)
-        assertEquals(listOf("+1 (555) 010-2030"), p.phones)
-        assertEquals(listOf("ada@example.com"), p.emails)
-        assertEquals("15550102030", VCard.phoneDigits(p.phones[0]))
+        assertTrue(text, text.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lovelace;Ada Byron;;;\r\nFN:Ada Byron Lovelace\r\n"))
+        assertTrue(text, "TEL;type=CELL;type=VOICE;type=pref:+1 (555) 010-2030\r\n" in text)
+        assertTrue(text, "ADR;type=HOME:;;1 Test St\\, Apt 2;Testville;CA;94000;United States\r\n" in text)
+        assertTrue(text, text.lines().all { it.toByteArray().size <= 76 }) // 75 + the \r
+        assertFalse(text, "NICKNAME" in text) // an iPhone shows NICKNAME as the big name
+        val back = VCard.read(bytes)
+        assertEquals(full, back)
+        assertArrayEquals(full.photo, back.photo)
+    }
+
+    @Test
+    fun yearlessBirthdayAsIosWritesIt() {
+        val card = full.copy(birthday = LocalDate.of(VCard.NO_YEAR, 3, 4))
+        val text = String(VCard.write(card))
+        assertTrue(text, "BDAY;X-APPLE-OMIT-YEAR=1604:1604-03-04\r\n" in text)
+        assertEquals(card.birthday, VCard.read(text.toByteArray()).birthday)
+        assertEquals(LocalDate.of(1604, 3, 4), VCard.read("BEGIN:VCARD\nFN:A\nBDAY:--0304\nEND:VCARD\n".toByteArray()).birthday)
+    }
+
+    @Test
+    fun iPhoneCardWithLabelsAndPhoto() {
+        val card = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Apple Inc.//iPhone OS 27.2.1//EN\r\nN:Doe;Jane;;;\r\nFN:Jane Doe\r\n" +
+            "item1.TEL;type=pref:(555) 010-0100\r\nTEL;type=IPHONE;type=CELL;type=VOICE:555 0101\r\n" +
+            "PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAAB\r\n" +
+            " AAEAAKACAAQAAAABAAAA\r\nEND:VCARD\r\n"
+        val p = VCard.read(card.toByteArray())
+        assertEquals("Jane", p.firstName)
+        assertEquals("Doe", p.lastName)
+        assertEquals(listOf(Labeled(Label.OTHER, "(555) 010-0100"), Labeled(Label.MOBILE, "555 0101")), p.phones)
+        assertEquals(0xFF.toByte(), p.photo!![0])
     }
 
     @Test
@@ -26,27 +65,33 @@ class VCardTest {
             "item1.TEL;CELL:555 0100\r\n" +
             "NOTE:a long\r\n  folded note\r\n" +
             "END:VCARD\r\n"
-        val p = VCard.parse(card.toByteArray())
+        val p = VCard.read(card.toByteArray())
         assertEquals("Jörg Müller", p.fullName)
-        assertEquals(listOf("555 0100"), p.phones)
+        assertEquals(listOf(Labeled(Label.MOBILE, "555 0100")), p.phones)
+        assertEquals("a long folded note", p.note)
     }
 
     @Test
-    fun nameFromNWhenNoFnAndEscapes() {
+    fun nameFromNOrFnAndEscapes() {
         val card = "BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane;;Dr.;\nEMAIL;TYPE=INTERNET:jane@example.com\nEND:VCARD\n"
-        assertEquals("Dr. Jane Doe", VCard.parse(card.toByteArray()).fullName)
+        assertEquals("Dr. Jane Doe", VCard.read(card.toByteArray()).fullName)
         val escaped = "BEGIN:VCARD\nFN:Smith\\, John\nEND:VCARD\n"
-        assertEquals("Smith, John", VCard.parse(escaped.toByteArray()).fullName)
+        assertEquals("Smith, John", VCard.read(escaped.toByteArray()).fullName)
+    }
+
+    @Test
+    fun foldingKeepsEmojiWhole() {
+        val card = full.copy(note = "🙂".repeat(60), photo = null)
+        assertEquals(card.note, VCard.read(VCard.write(card)).note)
     }
 
     @Test
     fun myCardNeedsNameAndPhoneOrEmail() {
-        assertNull(MyCard.typed("", "555", ""))
-        assertNull(MyCard.typed("Ada", "", "not an email"))
-        val phoneOnly = MyCard.typed("Ada", "555-0100", "")
-        assertNotNull(phoneOnly)
-        assertEquals(mapOf("phone" to mapOf("_0" to "5550100")), phoneOnly!!.toOurCard().handle)
-        val emailOnly = MyCard.typed("Ada", "", "ada@example.com")!!
+        assertNull(MyCard.fromVCard(VCard.write(ContactCard(firstName = "", phones = listOf(Labeled(Label.MOBILE, "555"))))))
+        assertNull(MyCard.fromVCard(VCard.write(ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, "not an email"))))))
+        val phoneOnly = ContactCard(firstName = "Ada", phones = listOf(Labeled(Label.MOBILE, "555-0100")))
+        assertEquals(mapOf("phone" to mapOf("_0" to "5550100")), phoneOnly.toOurCard().handle)
+        val emailOnly = ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, "ada@example.com")))
         assertEquals(mapOf("email" to mapOf("_0" to "ada@example.com")), emailOnly.toOurCard().handle)
         assertEquals("Ada", emailOnly.toOurCard().fullName)
     }
