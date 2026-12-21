@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
@@ -258,7 +259,7 @@ class MainActivity : ComponentActivity() {
                 Image(
                     painterResource(R.drawable.android_head),
                     contentDescription = stringResource(R.string.title_android),
-                    modifier = Modifier.height(30.dp).alignBy { it.measuredHeight },
+                    modifier = Modifier.height(30.dp).alignBy { it.measuredHeight }.offset(y = 4.dp),
                 )
             }, trailing = {
                 IconButton(onClick = { settingsOpen = true }) {
