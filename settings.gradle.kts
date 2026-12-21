@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "namedrop-android"
 include(":app")
+// LGPL-3.0 libraries vendored with patches: see third_party/README.md
+include(":third_party:kwik")
+include(":third_party:flupke")
