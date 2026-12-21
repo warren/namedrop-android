@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.link.LinkController
+import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.MyCardSection
 import io.github.warren.namedrop.nfc.EcpPoller
 import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.nfc.SnapCardService
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val ACTION_DEBUG_OPEN_LINK = "io.github.warren.namedrop.DEBUG_OPEN_LINK"
         const val ACTION_DEBUG_QUIC = "io.github.warren.namedrop.DEBUG_QUIC"
+        const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
     }
 
     private enum class NfcStatus { MISSING, OFF, READY }
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 AppLog.i("debug: opening the link without NFC")
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
+            ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
             ACTION_DEBUG_QUIC -> kotlin.concurrent.thread(name = "quic-self-test") {
                 val identity = io.github.warren.namedrop.identity.IdentityStore.loadOrCreate(this)
                 runCatching { AppLog.i(io.github.warren.namedrop.airdrop.QuicSelfTest.run(identity)) }
@@ -151,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+                MyCardSection(onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") })
                 when (nfcStatus) {
                     NfcStatus.MISSING -> Text(stringResource(R.string.nfc_missing))
                     NfcStatus.OFF -> {

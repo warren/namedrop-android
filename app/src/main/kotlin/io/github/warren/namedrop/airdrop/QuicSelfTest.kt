@@ -23,7 +23,9 @@ object QuicSelfTest {
     fun run(identity: Identity, port: Int = 60193, likeIphone: Boolean = false): String {
         val cert = SelfSignedCert.create(identity.p256, "${UUID.randomUUID()}.local")
         val handlers = AirDropHandlers(UUID.randomUUID(), "self-test", "self-test")
-        QuicServer(null, identity.p256.private, cert, handlers, onExchange = { id, _ -> handlers.exchangeResponse(id, null) }, log = {}, port = port).use {
+        QuicServer(null, identity.p256.private, cert, handlers, events = object : QuicServer.Events {
+            override fun onExchange(transferId: String?, card: ReceivedCard?) = AirDropHandlers.exchangeResponse(transferId, null)
+        }, log = {}, port = port).use {
             val trust = KeyStore.getInstance("PKCS12").apply {
                 load(null, null)
                 setCertificateEntry("server", cert)

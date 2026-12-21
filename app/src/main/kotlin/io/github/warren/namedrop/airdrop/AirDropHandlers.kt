@@ -51,17 +51,6 @@ class AirDropHandlers(
         return id to ReceivedCard(id, req["FullName"] as? String, req["Handle"] as? Map<*, *>, vcard)
     }
 
-    /** The /Exchange response: the transfer id, plus our card unless [ours] is null (Receive Only). */
-    fun exchangeResponse(transferId: String?, ours: OurCard?): ByteArray {
-        val map = linkedMapOf<String, Any>("TransferID" to linkedMapOf("id" to (transferId ?: "")))
-        if (ours != null) {
-            map["FullName"] = ours.fullName
-            map["Handle"] = ours.handle
-            map["VCardData"] = ours.vcard
-        }
-        return BinaryPlist.encode(map)
-    }
-
     /** /Discover on the classic AirDrop service (HTTPS/1.1, port 8770). */
     fun discover(): ByteArray = BinaryPlist.encode(
         linkedMapOf(
@@ -80,6 +69,17 @@ class AirDropHandlers(
     }
 
     companion object {
+        /** The /Exchange response: the transfer id, plus our card unless [ours] is null (Receive Only). */
+        fun exchangeResponse(transferId: String?, ours: OurCard?): ByteArray {
+            val map = linkedMapOf<String, Any>("TransferID" to linkedMapOf("id" to (transferId ?: "")))
+            if (ours != null) {
+                map["FullName"] = ours.fullName
+                map["Handle"] = ours.handle
+                map["VCardData"] = ours.vcard
+            }
+            return BinaryPlist.encode(map)
+        }
+
         /** `{ phone: { _0: digits } }` or `{ email: { _0: address } }`. Without one, iOS drops our card. */
         fun phoneHandle(digits: String) = linkedMapOf("phone" to linkedMapOf("_0" to digits))
         fun emailHandle(address: String) = linkedMapOf("email" to linkedMapOf("_0" to address))

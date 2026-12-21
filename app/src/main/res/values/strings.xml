@@ -14,4 +14,23 @@
     <string name="link_access">Link access is a one-time adb step for uid %1$d.</string>
     <string name="card_received">%1$s\'s card</string>
     <string name="card_open">Open</string>
+    <string name="cover_connecting">Connecting to the iPhone…</string>
+    <string name="cover_linked">Waiting for the iPhone…</string>
+    <string name="cover_ask">Share your card?</string>
+    <string name="cover_got">Got %1$s\'s card</string>
+    <string name="cover_got_ask">Got %1$s\'s card.\nShare yours?</string>
+    <string name="cover_swapped">Swapped cards with %1$s</string>
+    <string name="cover_sent">Card sent</string>
+    <string name="cover_done">Done</string>
+    <string name="cover_share">Share</string>
+    <string name="cover_receive_only">Receive only</string>
+    <string name="mycard_title">Your card</string>
+    <string name="mycard_type">Type it</string>
+    <string name="mycard_change">Change</string>
+    <string name="mycard_name">Name</string>
+    <string name="mycard_phone">Phone</string>
+    <string name="mycard_email">Email</string>
+    <string name="mycard_save">Save</string>
+    <string name="mycard_cancel">Cancel</string>
+    <string name="mycard_import_failed">That card needs a name and a phone number or email.</string>
 </resources>

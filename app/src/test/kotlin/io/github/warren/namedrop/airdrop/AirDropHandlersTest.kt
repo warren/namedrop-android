@@ -59,13 +59,13 @@ class AirDropHandlersTest {
     fun receiveOnlyBothWays() {
         val (id, card) = handlers.exchangeRequest(plist("TransferID" to linkedMapOf("id" to transfer)))
         assertNull(card)
-        assertEquals(mapOf("TransferID" to mapOf("id" to transfer)), decode(handlers.exchangeResponse(id, null)))
+        assertEquals(mapOf("TransferID" to mapOf("id" to transfer)), decode(AirDropHandlers.exchangeResponse(id, null)))
     }
 
     @Test
     fun exchangeResponseCarriesOurCard() {
         val ours = OurCard("Warren", AirDropHandlers.emailHandle("w@example.com"), "BEGIN:VCARD\r\nEND:VCARD\r\n".toByteArray())
-        val res = decode(handlers.exchangeResponse(transfer, ours))
+        val res = decode(AirDropHandlers.exchangeResponse(transfer, ours))
         assertEquals("Warren", res["FullName"])
         assertEquals(mapOf("email" to mapOf("_0" to "w@example.com")), res["Handle"])
         assertArrayEquals(ours.vcard, res["VCardData"] as ByteArray)

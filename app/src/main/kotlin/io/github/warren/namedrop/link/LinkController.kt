@@ -10,12 +10,14 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.provider.Settings
 import io.github.warren.namedrop.AppLog
+import io.github.warren.namedrop.R
 import io.github.warren.namedrop.airdrop.AirDropHandlers
 import io.github.warren.namedrop.airdrop.DiscoverServer
 import io.github.warren.namedrop.airdrop.QuicServer
 import io.github.warren.namedrop.airdrop.ReceivedCard
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.Identity
+import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.tls.SelfSignedCert
 import io.github.warren.namedrop.quietly
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.security.cert.X509Certificate
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Opens and closes the AirDrop link after an NFC handshake (PROTOCOL.md 3 and 5):
@@ -36,11 +41,16 @@ object LinkController {
 
     enum class State { IDLE, OPENING, UP, CLOSING }
 
-    /** Milestone 3 has no exchange to wait for; milestone 5 raises this above the consent wait. */
-    private const val LINK_TIMEOUT_MS = 30_000L
+    /** Until the iPhone says hello; then [AFTER_HELLO_MS]; then the consent wait plus a margin. */
+    private const val LINK_TIMEOUT_MS = 60_000L
+    private const val AFTER_HELLO_MS = 90_000L
+    /** How long /Exchange waits for Share / Receive Only (the iPhone waits for the response). */
+    private const val CONSENT_WAIT_MS = 55_000L
+    /** After our /Exchange response: wait for the iPhone to close QUIC (it has acked by then), capped. */
+    private const val ACK_CAP_MS = 5_000L
+    private const val AFTER_PEER_CLOSE_MS = 1_500L
     private const val ANNOUNCE_EVERY_MS = 2_000L
     private const val NO_LINK_HINT_MS = 8_000L
-    private const val AFTER_EXCHANGE_MS = 3_000L
 
     private lateinit var app: Context
     private lateinit var cm: ConnectivityManager
@@ -63,6 +73,11 @@ object LinkController {
     private var openedAt = 0L
     private var linkSeen = false
     private var announcements = 0
+    private var timeoutMs = LINK_TIMEOUT_MS
+    private var asked = false
+    private var exchangeSent = false
+    /** Our user's answer: true = Share. Completed by the cover, a timeout, or the link closing. */
+    @Volatile private var choice = CompletableFuture<Boolean>()
     private val cover by lazy { Cover(app) { link.post { close("cancelled") } } }
 
     fun init(context: Context, identity: Identity) {
@@ -84,18 +99,21 @@ object LinkController {
         openedAt = System.currentTimeMillis()
         announcements = 0
         linkSeen = false
+        asked = false
+        exchangeSent = false
+        choice = CompletableFuture()
         _state.value = State.OPENING
 
         // Watch before opening Quick Share, so the first (often short-lived) mosey0 isn't missed.
         watcher = MoseyWatcher(cm, link, ::onLinkUp, ::onLinkDown).also { it.start() }
         main.post {
             if (!Settings.canDrawOverlays(app)) AppLog.e("no \"Display over other apps\": no cover, and the app can't close Quick Share by itself")
-            cover.show("Connecting to the iPhone…")
+            cover.show(app.getString(R.string.cover_connecting))
             if (QuickShare.open(app)) AppLog.i("Quick Share opened (listener $listenerUuid)")
             else link.post { close("Quick Share not found") }
         }
         link.postDelayed(noLinkHint, NO_LINK_HINT_MS)
-        link.postDelayed(timeout, LINK_TIMEOUT_MS)
+        rescheduleTimeout(LINK_TIMEOUT_MS)
     }
 
     private val noLinkHint = Runnable {
@@ -104,7 +122,7 @@ object LinkController {
         }
     }
 
-    private val timeout = Runnable { close("timeout after ${LINK_TIMEOUT_MS / 1000} s") }
+    private val timeout = Runnable { close("timeout (${timeoutMs / 1000} s)") }
 
     private fun onLinkUp(n: Network, lp: LinkProperties) {
         if (_state.value != State.OPENING && _state.value != State.UP) return
@@ -128,10 +146,10 @@ object LinkController {
             .onFailure { AppLog.e("/Discover server on port ${DiscoverServer.PORT}", it) }
             .getOrNull()
         quic = runCatching {
-            QuicServer(n, identity.p256.private, cert, handlers, onExchange = { id, card -> onExchange(handlers, id, card) }, log = { AppLog.i(it) })
+            QuicServer(n, identity.p256.private, cert, handlers, events, log = { AppLog.i(it) })
         }.onFailure { AppLog.e("QUIC server on UDP ${QuicServer.PORT} (is another app holding it?)", it) }.getOrNull()
         _state.value = State.UP
-        main.post { cover.setText("Linked. Waiting for the iPhone…") }
+        if (!asked) main.post { cover.setText(app.getString(R.string.cover_linked)) }
         link.removeCallbacks(announce)
         link.post(announce)
     }
@@ -159,21 +177,106 @@ object LinkController {
         }
     }
 
-    /**
-     * The iPhone's /Exchange request: keep its card, answer Receive Only for now (milestone 5 sends
-     * ours). Runs on an HTTP worker thread.
-     */
-    private fun onExchange(handlers: AirDropHandlers, transferId: String?, card: ReceivedCard?): ByteArray {
-        if (card == null) {
-            AppLog.i("/Exchange: the iPhone chose Receive Only")
-        } else {
-            val saved = ReceivedCards.save(app, card)
-            AppLog.i("RECEIVED ${saved.name}'s card (${card.vcard.size} B)")
-            main.post { cover.setText("Got ${saved.name}'s card") }
+    private val events = object : QuicServer.Events {
+        override fun onHello() {
+            link.post(::askUser)
         }
-        // Give the response time to reach the iPhone and be acknowledged, then close.
-        link.postDelayed({ close("exchange done") }, AFTER_EXCHANGE_MS)
-        return handlers.exchangeResponse(transferId, null)
+
+        override fun onExchange(transferId: String?, card: ReceivedCard?) = this@LinkController.onExchange(transferId, card)
+
+        override fun onExchangeSent() {
+            link.post {
+                exchangeSent = true
+                link.postDelayed(ackCap, ACK_CAP_MS)
+            }
+        }
+
+        override fun onDisconnected(byPeer: Boolean) {
+            link.post {
+                if (!exchangeSent || _state.value == State.CLOSING) return@post
+                link.removeCallbacks(ackCap)
+                link.removeCallbacks(finish)
+                link.postDelayed(finish, AFTER_PEER_CLOSE_MS)
+            }
+        }
+    }
+
+    /** Debug builds: shows the cover with the Share / Receive only prompt, no link. */
+    fun debugShowPrompt() = link.post {
+        if (_state.value != State.IDLE) return@post
+        asked = false
+        choice = CompletableFuture()
+        main.post { cover.show(app.getString(R.string.cover_connecting)) }
+        askUser()
+        link.postDelayed({ main.post { cover.hide() } }, 20_000)
+    }
+
+    /** The iPhone connected: ask our user now, on the cover (PROTOCOL.md 5.3). Link thread. */
+    private fun askUser() {
+        if (asked || _state.value == State.CLOSING) return
+        asked = true
+        rescheduleTimeout(AFTER_HELLO_MS)
+        val c = choice
+        if (MyCard.card.value == null) {
+            AppLog.i("no card set up: answering Receive Only")
+            c.complete(false)
+            return
+        }
+        main.post {
+            cover.ask(
+                app.getString(R.string.cover_ask),
+                share = { c.complete(true); AppLog.i("user chose Share") },
+                receiveOnly = { c.complete(false); AppLog.i("user chose Receive Only") },
+            )
+        }
+    }
+
+    /**
+     * The iPhone's /Exchange request: keep its card, then hold the response until our user chooses
+     * (PROTOCOL.md 4.3, 5.2). Runs on an HTTP worker thread.
+     */
+    private fun onExchange(transferId: String?, card: ReceivedCard?): ByteArray {
+        link.post { rescheduleTimeout(CONSENT_WAIT_MS + 10_000) }
+        val name = card?.let {
+            val saved = ReceivedCards.save(app, it)
+            AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B)")
+            saved.name
+        }
+        if (card == null) AppLog.i("/Exchange: the iPhone chose Receive Only")
+        if (name != null) main.post {
+            cover.setText(app.getString(if (cover.isAsking) R.string.cover_got_ask else R.string.cover_got, name))
+        }
+        val share = try {
+            choice.get(CONSENT_WAIT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            AppLog.i("no answer in ${CONSENT_WAIT_MS / 1000} s: Receive Only")
+            false
+        } catch (_: Exception) {
+            false
+        }
+        val ours = if (share) MyCard.card.value?.toOurCard() else null
+        AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
+        main.post {
+            cover.endAsk()
+            cover.setText(
+                when {
+                    name != null && ours != null -> app.getString(R.string.cover_swapped, name)
+                    name != null -> app.getString(R.string.cover_got, name)
+                    ours != null -> app.getString(R.string.cover_sent)
+                    else -> app.getString(R.string.cover_done)
+                },
+            )
+        }
+        return AirDropHandlers.exchangeResponse(transferId, ours)
+    }
+
+    private val finish = Runnable { close("exchange done") }
+    private val ackCap = Runnable { close("exchange done (the iPhone didn't close within ${ACK_CAP_MS / 1000} s)") }
+
+    private fun rescheduleTimeout(ms: Long) {
+        link.removeCallbacks(timeout)
+        timeoutMs = ms
+        link.postDelayed(timeout, ms)
     }
 
     /** Ends the link: goodbye over mDNS, release mosey0, close Quick Share. */
@@ -184,6 +287,9 @@ object LinkController {
         AppLog.i("closing link: $reason (+${since()} ms)")
         link.removeCallbacks(timeout)
         link.removeCallbacks(noLinkHint)
+        link.removeCallbacks(finish)
+        link.removeCallbacks(ackCap)
+        choice.complete(false) // unblock an /Exchange still waiting for an answer
         listener?.let { uuid -> quietly { announcer?.send(uuid, goodbye = true) } }
         stopServices()
         watcher?.stop()

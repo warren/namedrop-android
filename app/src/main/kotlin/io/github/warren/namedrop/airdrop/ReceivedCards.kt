@@ -16,7 +16,8 @@ object ReceivedCards {
     fun dir(context: Context) = File(context.filesDir, "cards").apply { mkdirs() }
 
     fun save(context: Context, card: ReceivedCard): Saved {
-        val name = card.fullName?.takeIf { it.isNotBlank() } ?: "Contact"
+        // iOS's FullName can contain a line break (seen: "First\nLast").
+        val name = card.fullName?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() } ?: "Contact"
         val safe = name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(60)
         val file = File(dir(context), "${System.currentTimeMillis()}-$safe.vcf")
         file.writeBytes(card.vcard)
