@@ -31,9 +31,16 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // android.util.Log in shared code returns defaults instead of throwing in JVM tests.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
+    implementation(project(":third_party:flupke"))
+    implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

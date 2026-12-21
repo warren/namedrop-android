@@ -1,0 +1,87 @@
+package io.github.warren.namedrop.airdrop
+
+import io.github.warren.namedrop.plist.BinaryPlist
+import java.util.Locale
+import java.util.UUID
+
+/** A contact card the iPhone sent in /Exchange. */
+class ReceivedCard(val transferId: String?, val fullName: String?, val handle: Map<*, *>?, val vcard: ByteArray)
+
+/** Our answer to /Exchange: our card, or null for Receive Only. */
+class OurCard(val fullName: String, val handle: Map<String, Any>, val vcard: ByteArray)
+
+/**
+ * AirDrop's request bodies and responses (PROTOCOL.md 4.3), independent of the HTTP stack.
+ * All bodies are binary plists. Each handler takes the request body and returns the response body.
+ */
+class AirDropHandlers(
+    private val listener: UUID,
+    private val computerName: String,
+    private val modelName: String,
+) {
+    class BadRequest(message: String) : Exception(message)
+
+    private fun parse(body: ByteArray): Map<*, *> =
+        runCatching { BinaryPlist.decode(body) as Map<*, *> }.getOrElse { throw BadRequest("body isn't a plist dictionary: $it") }
+
+    /** /Hello: answer with our listener UUID, echoing the feature flags and context. */
+    fun hello(body: ByteArray): ByteArray {
+        val req = parse(body)
+        return BinaryPlist.encode(
+            linkedMapOf(
+                "id" to linkedMapOf("id" to listener.toString().uppercase(Locale.US)),
+                "featureFlags" to (req["featureFlags"] as? Long ?: 3L),
+                "contextType" to (req["contextType"] ?: linkedMapOf("unknown" to emptyMap<String, Any>())),
+            ),
+        )
+    }
+
+    /** /Ask: accept right away. Returns the transfer id (for logs) and the response. */
+    fun ask(body: ByteArray): Pair<String?, ByteArray> {
+        val req = parse(body)
+        val response = BinaryPlist.encode(linkedMapOf("ReceiverModelName" to modelName, "ReceiverComputerName" to computerName))
+        return transferId(req) to response
+    }
+
+    /** Reads the iPhone's card from an /Exchange request; null if it chose Receive Only. */
+    fun exchangeRequest(body: ByteArray): Pair<String?, ReceivedCard?> {
+        val req = parse(body)
+        val id = transferId(req)
+        val vcard = req["VCardData"] as? ByteArray ?: return id to null
+        return id to ReceivedCard(id, req["FullName"] as? String, req["Handle"] as? Map<*, *>, vcard)
+    }
+
+    /** The /Exchange response: the transfer id, plus our card unless [ours] is null (Receive Only). */
+    fun exchangeResponse(transferId: String?, ours: OurCard?): ByteArray {
+        val map = linkedMapOf<String, Any>("TransferID" to linkedMapOf("id" to (transferId ?: "")))
+        if (ours != null) {
+            map["FullName"] = ours.fullName
+            map["Handle"] = ours.handle
+            map["VCardData"] = ours.vcard
+        }
+        return BinaryPlist.encode(map)
+    }
+
+    /** /Discover on the classic AirDrop service (HTTPS/1.1, port 8770). */
+    fun discover(): ByteArray = BinaryPlist.encode(
+        linkedMapOf(
+            "ReceiverMediaCapabilities" to """{"Version": 1}""".toByteArray(),
+            "ReceiverComputerName" to computerName,
+            "ReceiverModelName" to modelName,
+            "IsAirDropable" to true,
+            "DeviceSupportFlags" to 0x1B3FBL,
+        ),
+    )
+
+    private fun transferId(req: Map<*, *>): String? = when (val t = req["TransferID"]) {
+        is Map<*, *> -> t["id"] as? String
+        is String -> t
+        else -> null
+    }
+
+    companion object {
+        /** `{ phone: { _0: digits } }` or `{ email: { _0: address } }`. Without one, iOS drops our card. */
+        fun phoneHandle(digits: String) = linkedMapOf("phone" to linkedMapOf("_0" to digits))
+        fun emailHandle(address: String) = linkedMapOf("email" to linkedMapOf("_0" to address))
+    }
+}

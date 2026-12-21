@@ -1,0 +1,136 @@
+package io.github.warren.namedrop.airdrop
+
+import android.net.Network
+import android.util.Log
+import io.github.warren.namedrop.quietly
+import tech.kwik.agent15.TlsConstants
+import tech.kwik.core.log.BaseLogger
+import tech.kwik.core.server.ServerConnectionConfig
+import tech.kwik.core.server.ServerConnector
+import tech.kwik.flupke.server.Http3ApplicationProtocolFactory
+import tech.kwik.flupke.server.HttpServerRequest
+import tech.kwik.flupke.server.HttpServerResponse
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
+
+/**
+ * The AirDrop receiver the iPhone connects to after finding our `_asquic` listener: QUIC on UDP
+ * [PORT], ALPN h3, TLS with our self-signed certificate (PROTOCOL.md 4.2, 4.3).
+ *
+ * [onExchange] gets the parsed /Exchange request and returns the response body; it runs on an
+ * HTTP worker thread and may block (later milestones wait there for the user's choice).
+ */
+class QuicServer(
+    network: Network?,
+    key: PrivateKey,
+    cert: X509Certificate,
+    private val handlers: AirDropHandlers,
+    private val onExchange: (transferId: String?, card: ReceivedCard?) -> ByteArray,
+    private val log: (String) -> Unit,
+    port: Int = PORT,
+) : AutoCloseable {
+
+    private val socket = DatagramSocket(null).apply {
+        reuseAddress = true
+        network?.bindSocket(this)
+        bind(InetSocketAddress(port))
+    }
+    private val connector: ServerConnector
+
+    init {
+        // The iPhone's ClientHello spans two Initials (post-quantum key share); Kwik would otherwise
+        // drop a first Initial with under 700 bytes of CRYPTO data. See third_party/README.md.
+        System.setProperty("tech.kwik.core.min-crypto-data-check", "disabled")
+
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(ALIAS, key, CHARS, arrayOf(cert))
+        }
+        val config = ServerConnectionConfig.builder()
+            .maxIdleTimeoutInSeconds(IDLE_TIMEOUT_S) // must outlast the wait for the user's Share/Receive Only
+            .retryRequired(false)
+            .maxOpenPeerInitiatedUnidirectionalStreams(3) // HTTP/3 control + QPACK encoder/decoder
+            .maxOpenPeerInitiatedBidirectionalStreams(16)
+            .maxUnidirectionalStreamBufferSize(1024)
+            .maxBidirectionalStreamBufferSize(4L * 1024 * 1024) // a card with a photo is ~60 KB
+            .maxConnectionBufferSize(8L * 1024 * 1024)
+            .build()
+        connector = ServerConnector.builder()
+            .withSocket(socket)
+            .withKeyStore(keyStore, ALIAS, CHARS, "secp256r1")
+            .withConfiguration(config)
+            // Agent15 creates X25519 keys with NamedParameterSpec, which Android's provider rejects
+            // (InvalidAlgorithmParameterException -> RuntimeException). With P-256 only, an iPhone
+            // that offers an X25519 share gets a HelloRetryRequest and sends a P-256 one instead.
+            .withSupportedGroups(listOf(TlsConstants.NamedGroup.secp256r1))
+            .withLogger(KwikLog())
+            .build()
+        connector.registerApplicationProtocol(Http3ApplicationProtocolFactory.HTTP3_PROTOCOL_ID, Http3ApplicationProtocolFactory(::handle))
+        connector.start()
+    }
+
+    private fun handle(request: HttpServerRequest, response: HttpServerResponse) {
+        val path = request.path().substringBefore('?')
+        val body = request.body().readAllBytes()
+        val from = request.remoteAddress()
+        val (status, out) = try {
+            when {
+                request.method() != "POST" -> 405 to ByteArray(0)
+                path == "/Hello" -> 200 to handlers.hello(body)
+                path == "/Ask" -> 200 to handlers.ask(body).second
+                path == "/Exchange" -> {
+                    val (id, card) = handlers.exchangeRequest(body)
+                    200 to onExchange(id, card)
+                }
+                else -> 404 to ByteArray(0)
+            }
+        } catch (e: AirDropHandlers.BadRequest) {
+            log("h3 ${request.method()} $path: bad request: ${e.message}")
+            400 to ByteArray(0)
+        }
+        log("h3 ${request.method()} $path (${body.size} B) from $from -> $status (${out.size} B)")
+        response.setStatus(status)
+        response.addHeader("content-type", "application/octet-stream")
+        response.outputStream.use { it.write(out) }
+    }
+
+    override fun close() {
+        quietly { connector.close() }
+        socket.close()
+    }
+
+    /** Kwik's log, to logcat under "Kwik" (warnings and connection-level info only). */
+    private class KwikLog : BaseLogger() {
+        init {
+            logWarning(true)
+            logInfo(true)
+        }
+
+        override fun log(message: String) {
+            Log.i(TAG, message)
+        }
+
+        override fun log(message: String, ex: Throwable) {
+            Log.w(TAG, message, ex)
+        }
+
+        override fun logWithHexDump(message: String, data: ByteArray, length: Int) = log(message)
+
+        override fun logWithHexDump(message: String, data: ByteBuffer, offset: Int, length: Int) = log(message)
+
+        companion object {
+            const val TAG = "Kwik"
+        }
+    }
+
+    companion object {
+        const val PORT = 60192
+        const val IDLE_TIMEOUT_S = 120
+        private const val ALIAS = "airdrop"
+        private val CHARS = "airdrop".toCharArray() // in-memory key store only
+    }
+}

@@ -8,4 +8,10 @@
     <string name="status_nfc">NFC</string>
     <string name="status_handshake">Handshake</string>
     <string name="log_title">Log</string>
+    <string name="status_link">Link</string>
+    <string name="overlay_needed">Needs \"Display over other apps\" to cover Quick Share during a swap.</string>
+    <string name="overlay_grant">Allow</string>
+    <string name="link_access">Link access is a one-time adb step for uid %1$d.</string>
+    <string name="card_received">%1$s\'s card</string>
+    <string name="card_open">Open</string>
 </resources>

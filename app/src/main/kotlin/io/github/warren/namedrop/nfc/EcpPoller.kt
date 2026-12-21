@@ -6,6 +6,8 @@ import android.nfc.Tag
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import io.github.warren.namedrop.AppLog
+import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.snap.Snap
 import io.github.warren.namedrop.snap.Snap.toHex
 
@@ -28,6 +30,11 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
     private val turnOn: Runnable = object : Runnable {
         override fun run() {
             if (!running) return
+            if (LinkController.isActive) {
+                onStatus("paused: link open")
+                handler.postDelayed(this, BUSY_RECHECK_MS)
+                return
+            }
             if (NfcState.card.isBusy()) {
                 // Mid-handshake: reader mode would end card emulation. Check again shortly.
                 onStatus("paused: handshake in progress")
@@ -70,7 +77,7 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
             bursts++
             onStatus("polling (burst $bursts, payload ${payload.toHex()})")
         } catch (e: Exception) {
-            NfcState.log("enableReaderMode failed: $e")
+            AppLog.i("enableReaderMode failed: $e")
             onStatus("error: $e")
         }
     }
@@ -87,7 +94,7 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
 
     private fun onTag(tag: Tag) {
         // An iPhone that stayed the card shows up here. Reader role is milestone 6.
-        handler.post { NfcState.log("reader caught a tag (${tag.techList.joinToString { it.substringAfterLast('.') }}); reader role not built yet") }
+        handler.post { AppLog.i("reader caught a tag (${tag.techList.joinToString { it.substringAfterLast('.') }}); reader role not built yet") }
     }
 
     companion object {
