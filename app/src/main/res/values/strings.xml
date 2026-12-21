@@ -1,4 +1,11 @@
 <resources>
     <string name="app_name">NameDrop</string>
-    <string name="home_placeholder">Nothing here yet.</string>
+    <string name="hce_description">NameDrop contact exchange</string>
+    <string name="hold_near">Hold the top of an unlocked iPhone to the back of this phone.</string>
+    <string name="nfc_off">NFC is off.</string>
+    <string name="nfc_settings">Turn on NFC</string>
+    <string name="nfc_missing">This phone has no NFC card emulation.</string>
+    <string name="status_nfc">NFC</string>
+    <string name="status_handshake">Handshake</string>
+    <string name="log_title">Log</string>
 </resources>

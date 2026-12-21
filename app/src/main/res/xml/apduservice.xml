@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Apple's boop applet: A0 00 00 08 58 04 4F 53 45 2E 43 48 2E 01. Five bytes is the shortest prefix
+  Android accepts. No trailing "*": the platform adds one itself and silently drops a doubled one.
+  No polling-loop filters: a registered pattern swallows matching frames system-wide.
+-->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/hce_description"
+    android:requireDeviceUnlock="false"
+    android:requireDeviceScreenOn="false"
+    android:shouldDefaultToObserveMode="false">
+    <aid-group android:category="other" android:description="@string/hce_description">
+        <aid-prefix-filter android:name="A000000858" />
+    </aid-group>
+</host-apdu-service>

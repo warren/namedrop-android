@@ -1,61 +1,139 @@
 package io.github.warren.namedrop
 
+import android.content.ComponentName
+import android.content.Intent
+import android.nfc.NfcAdapter
+import android.nfc.cardemulation.CardEmulation
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import io.github.warren.namedrop.nfc.EcpPoller
+import io.github.warren.namedrop.nfc.NfcState
+import io.github.warren.namedrop.nfc.SnapCardService
+import io.github.warren.namedrop.snap.SnapCard
 import io.github.warren.namedrop.ui.theme.NameDropTheme
 
 class MainActivity : ComponentActivity() {
+
+    private enum class NfcStatus { MISSING, OFF, READY }
+
+    private val adapter: NfcAdapter? by lazy { NfcAdapter.getDefaultAdapter(this) }
+    private var poller: EcpPoller? = null
+    private var nfcStatus by mutableStateOf(NfcStatus.MISSING)
+    private var pollStatus by mutableStateOf("stopped")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        adapter?.let { a -> poller = EcpPoller(this, a).also { it.onStatus = { s -> pollStatus = s } } }
         setContent {
             NameDropTheme {
-                HomeScreen()
+                HomeScreen(
+                    nfcStatus = nfcStatus,
+                    pollStatus = pollStatus,
+                    onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
+                )
             }
         }
     }
-}
 
-@Composable
-fun HomeScreen() {
-    Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(insets),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Text(
-                text = stringResource(R.string.home_placeholder),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+    override fun onResume() {
+        super.onResume()
+        val a = adapter
+        nfcStatus = when {
+            a == null || !packageManager.hasSystemFeature("android.hardware.nfc.hce") -> NfcStatus.MISSING
+            !a.isEnabled -> NfcStatus.OFF
+            else -> NfcStatus.READY
+        }
+        if (nfcStatus != NfcStatus.READY || a == null) return
+        // Be the card iOS reaches when it selects the boop applet while we're on screen.
+        CardEmulation.getInstance(a).setPreferredService(this, ComponentName(this, SnapCardService::class.java))
+        poller?.start()
+    }
+
+    override fun onPause() {
+        poller?.stop()
+        adapter?.takeIf { nfcStatus == NfcStatus.READY }?.let { CardEmulation.getInstance(it).unsetPreferredService(this) }
+        super.onPause()
+    }
+
+    @Composable
+    private fun HomeScreen(nfcStatus: NfcStatus, pollStatus: String, onOpenNfcSettings: () -> Unit) {
+        LocalView.current.keepScreenOn = true // reader mode only runs while we're on screen
+        val phase by NfcState.phase.collectAsState()
+        val log by NfcState.log.collectAsState()
+
+        Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(insets)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+                when (nfcStatus) {
+                    NfcStatus.MISSING -> Text(stringResource(R.string.nfc_missing))
+                    NfcStatus.OFF -> {
+                        Text(stringResource(R.string.nfc_off))
+                        Button(onClick = onOpenNfcSettings) { Text(stringResource(R.string.nfc_settings)) }
+                    }
+                    NfcStatus.READY -> Text(stringResource(R.string.hold_near))
+                }
+                StatusRow(stringResource(R.string.status_nfc), pollStatus)
+                StatusRow(stringResource(R.string.status_handshake), phase.label())
+                Text(stringResource(R.string.log_title), style = MaterialTheme.typography.titleSmall)
+                val listState = rememberLazyListState()
+                LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.lastIndex) }
+                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    items(log) { line ->
+                        Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
         }
     }
-}
 
-@Preview(showBackground = true)
-@Composable
-private fun HomeScreenPreview() {
-    NameDropTheme {
-        HomeScreen()
+    @Composable
+    private fun StatusRow(label: String, value: String) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+
+    private fun SnapCard.Phase.label() = when (this) {
+        SnapCard.Phase.IDLE -> "waiting for an iPhone"
+        SnapCard.Phase.SELECTED -> "iPhone connected"
+        SnapCard.Phase.SERVER_INFO_SENT -> "keys swapped"
+        SnapCard.Phase.REDIRECTED -> "waiting for the iPhone to come back"
+        SnapCard.Phase.RESUMING -> "iPhone back, resuming"
+        SnapCard.Phase.RESUMED -> "done (next milestone: the link)"
     }
 }
