@@ -76,6 +76,46 @@ class AirDropHandlers(
             return id to ReceivedCard(id, req["FullName"] as? String, req["Handle"] as? Map<*, *>, vcard)
         }
 
+        /**
+         * The structure of a request body without its values, for the log: keys, types and sizes.
+         * Data that is itself a binary plist is opened; vCard data lists its property names.
+         */
+        fun shape(body: ByteArray): String = runCatching { shapeOf(BinaryPlist.decode(body), 0) }.getOrElse { "not a plist (${body.size} B)" }
+
+        private fun shapeOf(v: Any?, depth: Int): String = when {
+            depth > 6 -> "…"
+            v is Map<*, *> -> v.entries.joinToString(", ", "{", "}") { (k, x) -> "$k: ${shapeOf(x, depth + 1)}" }
+            v is List<*> -> if (v.isEmpty()) "[]" else "[${v.size} × ${shapeOf(v[0], depth + 1)}]"
+            v is ByteArray && v.size >= 8 && String(v, 0, 8, Charsets.US_ASCII) == "bplist00" ->
+                "bplist(${v.size} B) " + runCatching { shapeOf(BinaryPlist.decode(v), depth + 1) }.getOrDefault("?")
+            v is ByteArray && String(v, 0, minOf(v.size, 11), Charsets.US_ASCII).equals("BEGIN:VCARD", ignoreCase = true) ->
+                "vcard(${v.size} B: ${vcardProperties(v)})"
+            v is ByteArray -> "data(${v.size} B)"
+            v is String -> "str(${v.length})"
+            v is Boolean -> "bool"
+            v is Number -> "num"
+            else -> v?.javaClass?.simpleName ?: "null"
+        }
+
+        /** Property names in a vCard, with counts: "N, FN, TEL×2, PHOTO(41230 B)". */
+        private fun vcardProperties(vcard: ByteArray): String {
+            val lines = String(vcard, Charsets.UTF_8).replace("\r\n ", "").replace("\n ", "").lines()
+            val counts = LinkedHashMap<String, Int>()
+            val sizes = HashMap<String, Int>()
+            for (line in lines) {
+                val head = line.substringBefore(':')
+                if (head.isEmpty() || head == line) continue
+                val name = head.substringBefore(';').substringAfterLast('.').uppercase()
+                if (name == "BEGIN" || name == "END") continue
+                counts[name] = (counts[name] ?: 0) + 1
+                sizes[name] = (sizes[name] ?: 0) + line.length
+            }
+            return counts.entries.joinToString(", ") { (n, c) ->
+                val size = if ((sizes[n] ?: 0) > 200) "(${sizes[n]} B)" else ""
+                if (c > 1) "$n×$c$size" else "$n$size"
+            }
+        }
+
         /** The card in an /Exchange response (reader role), or null for Receive Only. */
         fun parseExchange(body: ByteArray): ReceivedCard? = parseExchangeBody(body).second
 

@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -55,7 +56,7 @@ class Cover(private val context: Context, private val onCancel: () -> Unit) {
         }
         val cancel = Button(context).apply {
             this.text = context.getString(android.R.string.cancel)
-            setOnClickListener { onCancel() }
+            setOnClickListener { cancel() }
         }
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -65,6 +66,11 @@ class Cover(private val context: Context, private val onCancel: () -> Unit) {
             addView(label)
             addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = pad })
             addView(cancel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = pad })
+            // Back cancels too (the overlay has focus, so it gets the key).
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, code, event ->
+                (code == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP).also { if (it) cancel() }
+            }
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -74,9 +80,16 @@ class Cover(private val context: Context, private val onCancel: () -> Unit) {
             PixelFormat.TRANSLUCENT,
         )
         wm.addView(layout, params)
+        layout.requestFocus()
         root = layout
         status = label
         choice = buttons
+    }
+
+    /** Gone at once, whatever the link is doing; the link closes behind it. */
+    private fun cancel() {
+        hide()
+        onCancel()
     }
 
     fun setText(text: String) {

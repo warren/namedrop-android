@@ -76,3 +76,16 @@ class AirDropHandlersTest {
         handlers.hello("hello".toByteArray())
     }
 }
+
+class ShapeTest {
+    @org.junit.Test
+    fun showsKeysTypesAndVcardPropertiesButNoValues() {
+        val vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;Jane;;;\r\nFN:Jane Doe\r\nitem1.TEL;type=pref:5550100\r\nTEL:5550101\r\nEND:VCARD\r\n".toByteArray()
+        val body = io.github.warren.namedrop.plist.BinaryPlist.encode(
+            linkedMapOf("TransferID" to linkedMapOf("id" to "ABC"), "FullName" to "Jane Doe", "VCardData" to vcard),
+        )
+        val shape = AirDropHandlers.shape(body)
+        org.junit.Assert.assertEquals("{TransferID: {id: str(3)}, FullName: str(8), VCardData: vcard(${vcard.size} B: VERSION, N, FN, TEL×2)}", shape)
+        org.junit.Assert.assertFalse(shape.contains("Jane"))
+    }
+}

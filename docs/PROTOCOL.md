@@ -351,6 +351,7 @@ h3 POST /Exchange         sent once the iPhone user taps Share (or Receive Only)
 - Request (as an iPhone client sends it): `{ TransferID: {id: <UUID, uppercase>},
   TransferType: {exchange: {type: "vcf"}}, SenderID: <peer listener UUID, uppercase>,
   SenderComputerName, SenderModelName: "iPhone", Items: [], Files: [], ConvertMediaFormats: false }`
+  - iOS 27.2 also sends `SenderRecordData` (~3.7 KB of data; not parsed or needed so far).
 - Response: `{ ReceiverModelName, ReceiverComputerName }` (accept right away)
 
 `/Exchange`
@@ -361,6 +362,9 @@ h3 POST /Exchange         sent once the iPhone user taps Share (or Receive Only)
     The phone form is confirmed from a real iPhone (`{phone: {_0: "1832…"}}`). **Without a Handle,
     the iPhone drops our card.**
   - Observed iPhone card: 57 KB (it includes a photo).
+  - iOS 27.2 also sends `IdentityShareInfo`: `{ ReceiverAppleID, ReceiverDeviceIRKData (16 B),
+    ReceiverEdPKData (32 B), ReceiverIDSDeviceID, RapportFeatureFlags }`. Not needed for the swap.
+    It is the only extra key: there is no separate Contact Poster payload (see 4.5).
 - Response: the same shape. `TransferID` echoed, plus our `FullName`, `Handle` and `VCardData`
   if our user chose Share, or the `TransferID` alone for Receive Only. **Hold the response until
   our user chooses** (the iPhone waits for it; namedrop-re waits up to 55 s, then answers Receive Only).
@@ -382,6 +386,27 @@ Not used by this app (2.5).
    `/Exchange` with our card, or the TransferID alone. Their card comes back in the response.
 4. **Ride out the flap:** if the interface disappears while you search, wait for the next mosey0
    Network and search again. Don't fail the bump.
+
+### 4.5 What a card can carry
+
+`VCardData` is a plain vCard 3.0, the same format Contacts exports.
+
+**What an iPhone sends.** Name (`N`, `FN`), the phone numbers and emails its user ticks, and the
+contact photo (`PHOTO;ENCODING=b;TYPE=JPEG`, most of a 57 KB card). Apple: NameDrop shares
+"your name, the phone number or email address you choose, and Contact Poster information", and
+not the rest of the card (home address, birthday; pronouns not by default).
+"Contact Poster information" reached us only as the `PHOTO`; no other poster data was sent.
+
+**What an iPhone keeps from us (tested 2026-12-21, iOS 27.2).** Everything in a full vCard:
+two `TEL`s with labels (mobile, work), `EMAIL` (work), `URL` (home), `ADR` (home), `BDAY`,
+`X-SOCIALPROFILE;type=twitter` (shown as "Twitter @example"), `NOTE`, `ORG` with department,
+`TITLE`, `NICKNAME`, and a 400 x 400 JPEG `PHOTO` (13 KB card in all). The saved contact showed the
+photo large, tinted its background from the photo's colours, and listed every field.
+
+- **`NICKNAME` becomes the big name** on the iPhone's contact screen, with the real name under it.
+  Don't send one unless the user wants that.
+- So we can offer more than an iPhone does (it only lets its user pick numbers and emails), but
+  the user should choose what goes out, field by field.
 
 ---
 

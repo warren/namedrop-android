@@ -12,6 +12,7 @@ import tech.kwik.flupke.server.Http3ApplicationProtocolFactory
 import tech.kwik.flupke.server.HttpServerRequest
 import tech.kwik.flupke.server.HttpServerResponse
 import java.net.DatagramSocket
+import kotlin.concurrent.thread
 import java.net.InetSocketAddress
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -93,6 +94,7 @@ class QuicServer(
             400 to ByteArray(0)
         }
         log("h3 ${request.method()} $path (${body.size} B) from $from -> $status (${out.size} B)")
+        if (path == "/Hello" || path == "/Ask" || path == "/Exchange") log("  $path shape: ${AirDropHandlers.shape(body)}")
         response.setStatus(status)
         response.addHeader("content-type", "application/octet-stream")
         response.outputStream.use { it.write(out) }
@@ -135,14 +137,26 @@ class QuicServer(
         }
     }
 
+    /**
+     * Doesn't block. Kwik's close waits up to 30 s for each peer to confirm, which never comes once
+     * mosey0 is gone; that stalled the link thread (and the cover's Cancel) for 30 s. So close in
+     * the background, and free the port after [PORT_RELEASE_MS] whatever Kwik is still waiting for.
+     */
     override fun close() {
-        quietly { connector.close() }
-        socket.close()
+        thread(name = "quic-close", isDaemon = true) {
+            quietly { connector.close() }
+            quietly { socket.close() }
+        }
+        thread(name = "quic-port", isDaemon = true) {
+            quietly { Thread.sleep(PORT_RELEASE_MS) }
+            quietly { socket.close() }
+        }
     }
 
     companion object {
         const val PORT = 60192
         const val IDLE_TIMEOUT_S = 120
+        private const val PORT_RELEASE_MS = 1_500L
         private const val ALIAS = "airdrop"
         private val CHARS = "airdrop".toCharArray() // in-memory key store only
     }

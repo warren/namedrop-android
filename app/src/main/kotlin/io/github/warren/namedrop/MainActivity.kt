@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
         const val ACTION_DEBUG_SETUP = "io.github.warren.namedrop.DEBUG_SETUP"
         const val ACTION_DEBUG_READER = "io.github.warren.namedrop.DEBUG_READER"
+        const val ACTION_DEBUG_TEST_CARD = "io.github.warren.namedrop.DEBUG_TEST_CARD"
 
         private const val PREFS_UI = "ui"
         private const val KEY_DETAILS = "show_details"
@@ -183,6 +184,11 @@ class MainActivity : ComponentActivity() {
             }
             ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
             // --ez on true|false: keep the iPhone the card, so every bump tests our reader role
+            // --ez on true|false: send our card with every contact field and a photo (field test)
+            ACTION_DEBUG_TEST_CARD -> {
+                io.github.warren.namedrop.mycard.TestCard.enabled = intent.getBooleanExtra("on", true)
+                AppLog.i("debug: test card ${if (io.github.warren.namedrop.mycard.TestCard.enabled) "on" else "off"}")
+            }
             ACTION_DEBUG_READER -> {
                 EcpPoller.debugWeRead = intent.getBooleanExtra("on", true)
                 AppLog.i("debug: reader bias ${if (EcpPoller.debugWeRead) "on (00FF)" else "off (FFFF)"}")

@@ -19,6 +19,7 @@ import io.github.warren.namedrop.airdrop.ReceivedCard
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.TestCard
 import io.github.warren.namedrop.tls.SelfSignedCert
 import io.github.warren.namedrop.quietly
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -267,7 +268,7 @@ object LinkController {
         if (name != null) main.post {
             cover.setText(app.getString(if (cover.isAsking) R.string.cover_got_ask else R.string.cover_got, name))
         }
-        val ours = if (waitForChoice()) MyCard.card.value?.toOurCard() else null
+        val ours = if (waitForChoice()) TestCard.apply(MyCard.card.value?.toOurCard()) else null
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
         showResult(name, ours != null)
         return AirDropHandlers.exchangeResponse(transferId, ours)
@@ -335,7 +336,7 @@ object LinkController {
             AppLog.i("reader: /Ask accepted by the iPhone +${since()} ms")
             link.post { rescheduleTimeout(CONSENT_WAIT_MS + 10_000) }
             val share = waitForChoice()
-            val ours = if (share) MyCard.card.value?.toOurCard() else null
+            val ours = if (share) TestCard.apply(MyCard.card.value?.toOurCard()) else null
             AppLog.i(if (ours != null) "reader: sending our card (${ours.vcard.size} B)" else "reader: sending Receive Only")
             val theirs = c.exchange(ours)
             val name = theirs?.let {
