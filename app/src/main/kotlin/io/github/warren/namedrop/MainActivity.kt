@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
                 Image(
                     painterResource(R.drawable.android_head),
                     contentDescription = stringResource(R.string.title_android),
-                    modifier = Modifier.height(30.dp).alignBy { it.measuredHeight }.offset(y = 4.dp),
+                    modifier = Modifier.height(30.dp).alignBy { it.measuredHeight }.offset(y = 2.dp),
                 )
             }, trailing = {
                 IconButton(onClick = { settingsOpen = true }) {
