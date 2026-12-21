@@ -28,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -40,6 +42,10 @@ import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.MyCardSection
+import io.github.warren.namedrop.setup.LinkAccess
+import io.github.warren.namedrop.setup.SetupScreen
+import io.github.warren.namedrop.setup.SetupStep
+import kotlinx.coroutines.delay
 import io.github.warren.namedrop.nfc.EcpPoller
 import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.nfc.SnapCardService
@@ -52,6 +58,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_DEBUG_OPEN_LINK = "io.github.warren.namedrop.DEBUG_OPEN_LINK"
         const val ACTION_DEBUG_QUIC = "io.github.warren.namedrop.DEBUG_QUIC"
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
+        const val ACTION_DEBUG_SETUP = "io.github.warren.namedrop.DEBUG_SETUP"
     }
 
     private enum class NfcStatus { MISSING, OFF, READY }
@@ -61,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private var nfcStatus by mutableStateOf(NfcStatus.MISSING)
     private var pollStatus by mutableStateOf("stopped")
     private var canOverlay by mutableStateOf(false)
+    private var linkGranted by mutableStateOf(false)
+    private var previewStep by mutableStateOf<SetupStep?>(null) // debug builds: show one setup step
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,14 +78,44 @@ class MainActivity : ComponentActivity() {
         handleDebugIntent(intent)
         setContent {
             NameDropTheme {
+                val card by MyCard.card.collectAsState()
+                val pending = buildList {
+                    if (!canOverlay) add(SetupStep.OVERLAY)
+                    if (!linkGranted) add(SetupStep.LINK)
+                }
+                var total by rememberSaveable { mutableIntStateOf(0) }
+                if (pending.size > total) total = pending.size
+                val preview = previewStep
+                if (preview != null || (nfcStatus != NfcStatus.MISSING && pending.isNotEmpty())) {
+                    val step = preview ?: pending.first()
+                    if (step == SetupStep.LINK) LaunchedEffect(Unit) {
+                        // The command runs on a computer while we're on screen: watch for it.
+                        while (true) {
+                            delay(1_000)
+                            linkGranted = LinkAccess.granted(this@MainActivity)
+                        }
+                    }
+                    Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
+                        SetupScreen(
+                            step = step,
+                            stepNumber = if (preview != null) preview.ordinal + 1 else total - pending.size + 1,
+                            stepCount = if (preview != null) SetupStep.entries.size else total,
+                            linkCommand = LinkAccess.command(this@MainActivity),
+                            onGrantOverlay = {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
+                            },
+                            onShareCommand = ::shareCommand,
+                            onCopyCommand = ::copyCommand,
+                            modifier = Modifier.padding(insets),
+                        )
+                    }
+                    return@NameDropTheme
+                }
                 HomeScreen(
                     nfcStatus = nfcStatus,
                     pollStatus = pollStatus,
                     onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
                     onOpenCard = ::openCard,
-                    onGrantOverlay = {
-                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
-                    },
                 )
             }
         }
@@ -101,6 +140,8 @@ class MainActivity : ComponentActivity() {
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
             ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
+            // --es step OVERLAY|LINK, or no extra to go back
+            ACTION_DEBUG_SETUP -> previewStep = intent.getStringExtra("step")?.let { runCatching { SetupStep.valueOf(it) }.getOrNull() }
             ACTION_DEBUG_QUIC -> kotlin.concurrent.thread(name = "quic-self-test") {
                 val identity = io.github.warren.namedrop.identity.IdentityStore.loadOrCreate(this)
                 runCatching { AppLog.i(io.github.warren.namedrop.airdrop.QuicSelfTest.run(identity)) }
@@ -114,6 +155,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         canOverlay = Settings.canDrawOverlays(this)
+        linkGranted = LinkAccess.granted(this)
         val a = adapter
         nfcStatus = when {
             a == null || !packageManager.hasSystemFeature("android.hardware.nfc.hce") -> NfcStatus.MISSING
@@ -137,7 +179,6 @@ class MainActivity : ComponentActivity() {
         nfcStatus: NfcStatus,
         pollStatus: String,
         onOpenNfcSettings: () -> Unit,
-        onGrantOverlay: () -> Unit,
         onOpenCard: (ReceivedCards.Saved) -> Unit,
     ) {
         LocalView.current.keepScreenOn = true // reader mode only runs while we're on screen
@@ -155,11 +196,16 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                MyCardSection(onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") })
+                // With no card yet, the form is open right away (no extra tap).
+                val hasCard = MyCard.card.collectAsState().value != null
+                MyCardSection(
+                    onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") },
+                    startTyping = !hasCard,
+                )
                 when (nfcStatus) {
                     NfcStatus.MISSING -> Text(stringResource(R.string.nfc_missing))
                     NfcStatus.OFF -> {
-                        Text(stringResource(R.string.nfc_off))
+                        Text(stringResource(R.string.nfc_off), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
                         Button(onClick = onOpenNfcSettings) { Text(stringResource(R.string.nfc_settings)) }
                     }
                     NfcStatus.READY -> Text(stringResource(R.string.hold_near))
@@ -173,11 +219,6 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = { onOpenCard(c) }) { Text(stringResource(R.string.card_open)) }
                     }
                 }
-                if (!canOverlay) {
-                    Text(stringResource(R.string.overlay_needed))
-                    Button(onClick = onGrantOverlay) { Text(stringResource(R.string.overlay_grant)) }
-                }
-                Text(stringResource(R.string.link_access, android.os.Process.myUid()), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.log_title), style = MaterialTheme.typography.titleSmall)
                 val listState = rememberLazyListState()
                 LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.lastIndex) }
@@ -188,6 +229,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The command usually runs on a computer: send it there (email, Quick Share, a notes app…). */
+    private fun shareCommand() {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, LinkAccess.command(this))
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private fun copyCommand() {
+        val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", LinkAccess.command(this)))
     }
 
     /** Hands the card to the Contacts app (or whatever handles vCards) to view and save. */

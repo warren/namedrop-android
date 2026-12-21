@@ -29,15 +29,15 @@ import io.github.warren.namedrop.R
  * elsewhere also sets it; see [ImportCardActivity].)
  */
 @Composable
-fun MyCardSection(onSave: (MyCard.Card) -> Unit) {
+fun MyCardSection(onSave: (MyCard.Card) -> Unit, startTyping: Boolean = false, showTitle: Boolean = true) {
     val card by MyCard.card.collectAsState()
-    var typing by rememberSaveable { mutableStateOf(false) }
+    var typing by rememberSaveable { mutableStateOf(startTyping) }
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.mycard_title), style = MaterialTheme.typography.titleMedium)
+        if (showTitle) Text(stringResource(R.string.mycard_title), style = MaterialTheme.typography.titleMedium)
         val current = card
         when {
             typing -> {
@@ -65,7 +65,7 @@ fun MyCardSection(onSave: (MyCard.Card) -> Unit) {
                         typed?.let(onSave)
                         typing = false
                     }) { Text(stringResource(R.string.mycard_save)) }
-                    TextButton(onClick = { typing = false }) { Text(stringResource(R.string.mycard_cancel)) }
+                    if (!startTyping) TextButton(onClick = { typing = false }) { Text(stringResource(R.string.mycard_cancel)) }
                 }
             }
             current == null -> Button(onClick = { typing = true }) { Text(stringResource(R.string.mycard_type)) }
