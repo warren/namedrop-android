@@ -97,8 +97,12 @@ class QuicServer(
         if (path == "/Hello" || path == "/Ask" || path == "/Exchange") log("  $path shape: ${AirDropHandlers.shape(body)}")
         response.setStatus(status)
         response.addHeader("content-type", "application/octet-stream")
-        response.outputStream.use { it.write(out) }
-        if (path == "/Exchange" && status == 200) events.onExchangeSent()
+        try {
+            response.outputStream.use { it.write(out) }
+        } finally {
+            // Even if the write failed (the peer already gone): the swap is over either way.
+            if (path == "/Exchange" && status == 200) events.onExchangeSent()
+        }
     }
 
     interface Events {

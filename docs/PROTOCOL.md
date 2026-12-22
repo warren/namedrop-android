@@ -433,8 +433,14 @@ the response waits for our user. Closing Quick Share when their card arrives dro
 mid-exchange, and then the iPhone sits on "Waiting" while the Pixel says "Sharing failed".
 
 - End the kick when the QUIC connection closes after the `/Exchange` reply is **acknowledged**
-  (namedrop-re watches Kwik's ack state, capped at ~5 s), then wait ~2 s more.
-- Give the whole kick a timeout **longer than the consent wait** (60 s > 55 s).
+  (namedrop-re watches Kwik's ack state, capped at ~5 s), then wait ~2 s more. The iPhone never
+  closes, so we close 1.2 s after our reply.
+- **Close a few seconds after answering `/Exchange` whatever happens.** The iPhone can hang up
+  before a short Receive Only reply is written; waiting for the ack then leaves the link (and the
+  cover, with their card on it) up until a timeout.
+- Give the whole kick a timeout **longer than the consent wait** (we use 25 s for the consent wait,
+  then 30 s). Keep both short: the cover blocks the phone the whole time, so it also gives up on its
+  own after 45 s.
 
 ### 5.3 Ask Share / Receive Only on whatever is on top
 

@@ -111,9 +111,26 @@ import io.github.warren.namedrop.ui.theme.SheetColors
  * Needs "Display over other apps"; without it, [show] does nothing. Main thread only.
  */
 class Cover(private val context: Context, private val onClose: (reason: String) -> Unit) {
+    private companion object {
+        const val MAX_SHOWN_MS = 45_000L
+        const val CANCELED_SHOWN_MS = 3_000L
+    }
+
     private class Peer(val name: String, val card: ContactCard?)
 
     private val wm = context.getSystemService(WindowManager::class.java)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Failsafe: the cover covers the whole phone, so it never stays up longer than this. */
+    private val expire = Runnable {
+        if (root != null) {
+            io.github.warren.namedrop.AppLog.i("cover up for ${MAX_SHOWN_MS / 1000} s: closing it")
+            close(cancelled = true)
+        }
+    }
+
+    /** "Sharing Canceled" closes by itself after a moment, so the phone isn't left blocked. */
+    private val autoDone = Runnable { if (root != null && nobodyShared) close(cancelled = false) }
     private var root: View? = null
     private var owner: OverlayOwner? = null
 
@@ -186,6 +203,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         frame.requestFocus()
         root = frame
         owner = o
+        main.postDelayed(expire, MAX_SHOWN_MS)
     }
 
     /** Back closes the "Information to Share" panel if it's open, else cancels. */
@@ -235,9 +253,12 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         status = ""
         finished = true
         this.nobodyShared = nobodyShared
+        if (nobodyShared) main.postDelayed(autoDone, CANCELED_SHOWN_MS)
     }
 
     fun hide() {
+        main.removeCallbacks(expire)
+        main.removeCallbacks(autoDone)
         root?.let { quietly { wm.removeView(it) } }
         owner?.stop()
         root = null

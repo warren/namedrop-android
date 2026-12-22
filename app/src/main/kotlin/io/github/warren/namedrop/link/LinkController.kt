@@ -49,10 +49,13 @@ object LinkController {
     enum class State { IDLE, OPENING, UP, CLOSING }
 
     /** Until the iPhone says hello; then [AFTER_HELLO_MS]; then the consent wait plus a margin. */
-    private const val LINK_TIMEOUT_MS = 60_000L
-    private const val AFTER_HELLO_MS = 90_000L
+    /** Short: the cover blocks the phone the whole time (and itself gives up at 45 s). */
+    private const val LINK_TIMEOUT_MS = 20_000L
+    private const val AFTER_HELLO_MS = 30_000L
     /** How long /Exchange waits for Share / Receive Only (the iPhone waits for the response). */
-    private const val CONSENT_WAIT_MS = 55_000L
+    private const val CONSENT_WAIT_MS = 25_000L
+    /** After answering /Exchange, the link closes within this long whatever else happens. */
+    private const val AFTER_ANSWER_MS = 3_000L
     /** After our /Exchange response: wait for the iPhone to close QUIC (it has acked by then), capped. */
     /**
      * After our /Exchange reply: the iPhone acks it (69-495 ms seen) but never closes, so close after
@@ -225,7 +228,7 @@ object LinkController {
 
         override fun onDisconnected(byPeer: Boolean) {
             link.post {
-                if (!exchangeSent || _state.value == State.CLOSING) return@post
+                if ((!exchangeSent && received == null) || _state.value == State.CLOSING) return@post
                 link.removeCallbacks(ackCap)
                 link.removeCallbacks(finish)
                 link.postDelayed(finish, AFTER_PEER_CLOSE_MS)
@@ -281,7 +284,7 @@ object LinkController {
      * (PROTOCOL.md 4.3, 5.2). Runs on an HTTP worker thread.
      */
     private fun onExchange(transferId: String?, card: ReceivedCard?): ByteArray {
-        link.post { rescheduleTimeout(CONSENT_WAIT_MS + 10_000) }
+        link.post { rescheduleTimeout(CONSENT_WAIT_MS + 5_000) }
         val name = card?.let {
             val saved = ReceivedCards.save(app, it)
             AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B)")
@@ -303,6 +306,9 @@ object LinkController {
         if (ours != null && theirCard != null) ShareChoice.rememberFor(app, theirCard, sharing)
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
         showResult(nobodyShared = name == null && ours == null)
+        // Backstop: if the reply never gets out (the iPhone hung up first), close anyway, so their
+        // card still goes to Contacts and the cover doesn't sit there.
+        link.post { rescheduleTimeout(AFTER_ANSWER_MS) }
         return AirDropHandlers.exchangeResponse(transferId, ours)
     }
 
@@ -366,7 +372,7 @@ object LinkController {
             link.post(::askUser)
             c.ask()
             AppLog.i("reader: /Ask accepted by the iPhone +${since()} ms")
-            link.post { rescheduleTimeout(CONSENT_WAIT_MS + 10_000) }
+            link.post { rescheduleTimeout(CONSENT_WAIT_MS + 5_000) }
             val share = waitForChoice()
             val ours = if (share) TestCard.apply(shareCard(cover.sharing)) else null
             AppLog.i(if (ours != null) "reader: sending our card (${ours.vcard.size} B)" else "reader: sending Receive Only")
