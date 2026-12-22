@@ -9,6 +9,19 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -53,6 +66,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -96,6 +110,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     private var theirs by mutableStateOf<Peer?>(null)
     private var asking by mutableStateOf(false)
     private var finished by mutableStateOf(false)
+    /** Share or Receive Only was pressed: the two buttons have become one Cancel. */
+    private var chosen by mutableStateOf(false)
     private var picking by mutableStateOf(false)
     private var leftOutState by mutableStateOf(emptySet<String>())
     private var leftOut: Set<String>
@@ -121,6 +137,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         theirs = null
         asking = false
         finished = false
+        chosen = false
         picking = false
         pickedHere = false
         leftOut = ShareChoice.leftOut(context)
@@ -183,8 +200,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     /** Shows Receive Only / Share; each handler runs once, then the buttons go. */
     fun ask(share: () -> Unit, receiveOnly: () -> Unit) {
         status = "" // the title and buttons say it all; "Got X's card" may follow
-        onShare = { endAsk(); share() }
-        onReceiveOnly = { endAsk(); receiveOnly() }
+        onShare = { chosen = true; endAsk(); share() }
+        onReceiveOnly = { chosen = true; endAsk(); receiveOnly() }
         asking = true
     }
 
@@ -195,7 +212,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         picking = false
     }
 
-    /** The swap is over: [text] says how it went, and Cancel becomes Done. */
+    /** The swap is over: [text] says how it went; Cancel now just closes the screen. */
     fun finish(text: String) {
         endAsk()
         status = text
@@ -211,6 +228,30 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         onReceiveOnly = null
     }
 
+    /**
+     * Receive Only and Share side by side; once one is pressed ([merged]) both slide to the middle
+     * and become a single Cancel, as on the iPhone.
+     */
+    @Composable
+    private fun Buttons(merged: Boolean) {
+        val p by animateFloatAsState(if (merged) 1f else 0f, tween(380, easing = FastOutSlowInEasing), label = "merge")
+        val cancel = stringResource(android.R.string.cancel)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
+            val gap = 12.dp
+            val w = (maxWidth - gap) / 2
+            val mid = (maxWidth - w) / 2
+            val onCancel = { close(cancelled = !finished) }
+            WhitePill(
+                if (merged) cancel else stringResource(R.string.cover_receive_only),
+                Modifier.width(w).offset { IntOffset((mid * p).roundToPx(), 0) },
+            ) { if (merged) onCancel() else onReceiveOnly?.invoke() }
+            WhitePill(
+                if (merged) cancel else stringResource(R.string.cover_share),
+                Modifier.width(w).offset { IntOffset(((w + gap) + (mid - w - gap) * p).roundToPx(), 0) },
+            ) { if (merged) onCancel() else onShare?.invoke() }
+        }
+    }
+
     @Composable
     private fun Screen(scrim: Float) {
         val me by MyCard.card.collectAsState()
@@ -222,22 +263,50 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 Spacer(Modifier.weight(1f))
                 val other = theirs.takeIf { !asking }
                 val card = me
-                when {
-                    other != null -> {
-                        Person(other.name, other.card?.photo)
-                        other.card?.let { c ->
+                // As on the iPhone: our card flies up and blurs away, then theirs flies down into its place.
+                val leave = remember { Animatable(0f) }
+                val arrive = remember { Animatable(0f) }
+                LaunchedEffect(other != null) {
+                    if (other == null) return@LaunchedEffect
+                    leave.animateTo(1f, tween(420, easing = FastOutLinearInEasing))
+                    arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
+                }
+                val travel = LocalWindowInfo.current.containerSize.height * 0.75f
+                if (asking) {
+                    Text(stringResource(R.string.cover_title), style = Ios.type.headline, color = Ios.colors.label)
+                    Spacer(Modifier.height(28.dp))
+                }
+                Box(contentAlignment = Alignment.Center) {
+                    // Both stay laid out (one invisible), so nothing below them jumps mid-swap.
+                    if (card != null) {
+                        Column(
+                            Modifier.graphicsLayer {
+                                translationY = -travel * leave.value
+                                alpha = 1f - leave.value
+                                val r = 40.dp.toPx() * leave.value
+                                renderEffect = if (r > 0f) BlurEffect(r, r) else null
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Person(card.fullName, card.photo)
                             Spacer(Modifier.height(6.dp))
-                            SharedLine(c, enabled = false) {}
+                            SharedLine(ShareChoice.apply(card, leftOut), enabled = asking) { picking = true }
                         }
                     }
-                    card != null -> {
-                        if (asking) {
-                            Text(stringResource(R.string.cover_title), style = Ios.type.headline, color = Ios.colors.label)
-                            Spacer(Modifier.height(28.dp))
+                    if (other != null) {
+                        Column(
+                            Modifier.graphicsLayer {
+                                translationY = -travel * (1f - arrive.value)
+                                alpha = arrive.value
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Person(other.name, other.card?.photo)
+                            other.card?.let { c ->
+                                Spacer(Modifier.height(6.dp))
+                                SharedLine(c, enabled = false) {}
+                            }
                         }
-                        Person(card.fullName, card.photo)
-                        Spacer(Modifier.height(6.dp))
-                        SharedLine(ShareChoice.apply(card, leftOut), enabled = asking) { picking = true }
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -246,16 +315,12 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 }
                 Spacer(Modifier.weight(1f))
                 when {
-                    asking -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        WhitePill(stringResource(R.string.cover_receive_only), Modifier.weight(1f)) { onReceiveOnly?.invoke() }
-                        WhitePill(stringResource(R.string.cover_share), Modifier.weight(1f)) { onShare?.invoke() }
-                    }
-                    finished -> WhitePill(stringResource(R.string.cover_done), Modifier.fillMaxWidth()) { close(cancelled = false) }
+                    asking || chosen -> Buttons(merged = chosen)
                     else -> Text(
                         stringResource(android.R.string.cancel),
                         style = Ios.type.body,
                         color = Ios.colors.label,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { close(cancelled = true) }
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { close(cancelled = !finished) }
                             .padding(horizontal = 24.dp, vertical = 14.dp),
                     )
                 }

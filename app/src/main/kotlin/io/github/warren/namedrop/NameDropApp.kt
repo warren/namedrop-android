@@ -13,6 +13,6 @@ class NameDropApp : Application() {
         val identity = IdentityStore.loadOrCreate(this)
         LinkController.init(this, identity)
         MyCard.load(this)
-        NfcState.init(identity)
+        NfcState.init(this, identity)
     }
 }

@@ -1,8 +1,12 @@
 package io.github.warren.namedrop.nfc
 
+import android.content.Context
 import android.os.Handler
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.Looper
 import io.github.warren.namedrop.AppLog
+import io.github.warren.namedrop.quietly
 import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.snap.SnapCard
@@ -35,7 +39,10 @@ object NfcState {
     val tapping: StateFlow<Boolean> = _tapping.asStateFlow()
     private val endTap = Runnable { _tapping.value = false }
 
-    fun init(identity: Identity) {
+    private var vibrator: Vibrator? = null
+
+    fun init(context: Context, identity: Identity) {
+        vibrator = context.getSystemService(Vibrator::class.java)
         card = SnapCard(identity, Executors.newSingleThreadExecutor()) { event ->
             // Called inside processCommandApdu: defer logging until the response has gone out.
             main.post { onEvent(event) }
@@ -48,6 +55,8 @@ object NfcState {
         _phase.value = card.phase
         AppLog.i(describe(event))
         if (event is SnapEvent.Selected && !event.resuming) {
+            // A light tick as an iPhone first touches us, once per touch (repeat selects keep the hold going).
+            if (!_tapping.value) quietly { vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)) }
             _tapping.value = true
             main.removeCallbacks(endTap)
             main.postDelayed(endTap, TAP_HOLD_MS)
