@@ -30,12 +30,9 @@ object ShareChoice {
      * A test checks this lists every field, so a field added to the card can't be sent unseen.
      */
     val FIELDS: Map<String, Kind?> = mapOf(
-        "firstName" to null, "lastName" to null, "prefix" to null, "middleName" to null, "suffix" to null,
-        "nickname" to null, "maidenName" to null, "phoneticFirst" to null, "phoneticMiddle" to null,
-        "phoneticLast" to null, "photo" to null,
+        "firstName" to null, "lastName" to null, "photo" to null,
         "phones" to Kind.PHONE, "emails" to Kind.EMAIL, "urls" to Kind.URL, "addresses" to Kind.ADDRESS,
-        "socials" to Kind.SOCIAL, "birthday" to Kind.BIRTHDAY, "company" to Kind.WORK, "jobTitle" to Kind.WORK, "department" to Kind.WORK,
-        "phoneticCompany" to Kind.WORK, "note" to Kind.NOTE,
+        "socials" to Kind.SOCIAL, "birthday" to Kind.BIRTHDAY, "company" to Kind.WORK, "note" to Kind.NOTE,
     )
 
     fun phoneKey(value: String) = "tel:" + VCard.phoneDigits(value).ifEmpty { value.trim().lowercase() }
@@ -47,15 +44,12 @@ object ShareChoice {
     private const val WORK_KEY = "work"
     private const val NOTE_KEY = "note"
 
-    private fun ContactCard.workLine() =
-        listOf(jobTitle, department, company).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
     /** Everything on [card] that can be shared or left out, in the editor's order. */
     fun items(card: ContactCard): List<Item> = buildList {
         card.usablePhones.forEach { add(Item(phoneKey(it.value), Kind.PHONE, it.value.trim(), it.label)) }
         card.usableEmails.forEach { add(Item(emailKey(it.value), Kind.EMAIL, it.value.trim(), it.label)) }
-        card.workLine().takeIf { it.isNotEmpty() || card.phoneticCompany.isNotBlank() }
-            ?.let { add(Item(WORK_KEY, Kind.WORK, it.ifEmpty { card.phoneticCompany.trim() })) }
+        card.company.trim().takeIf { it.isNotEmpty() }?.let { add(Item(WORK_KEY, Kind.WORK, it)) }
         card.urls.filter { it.value.isNotBlank() }.forEach { add(Item(urlKey(it.value), Kind.URL, it.value.trim(), it.label)) }
         card.addresses.filterNot { it.isEmpty }.forEach { add(Item(addressKey(it), Kind.ADDRESS, it.oneLine(), it.label)) }
         card.birthday?.let { add(Item(BIRTHDAY_KEY, Kind.BIRTHDAY, it.toString())) }
@@ -95,9 +89,6 @@ object ShareChoice {
             phones = card.usablePhones.filter { phoneKey(it.value) in keep },
             emails = card.usableEmails.filter { emailKey(it.value) in keep },
             company = if (work) card.company else "",
-            jobTitle = if (work) card.jobTitle else "",
-            department = if (work) card.department else "",
-            phoneticCompany = if (work) card.phoneticCompany else "",
             urls = card.urls.filter { urlKey(it.value) in keep },
             addresses = card.addresses.filter { addressKey(it) in keep },
             birthday = card.birthday?.takeIf { BIRTHDAY_KEY in keep },

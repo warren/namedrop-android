@@ -37,17 +37,9 @@ sealed interface Shown {
 enum class Field(@StringRes val title: Int) {
     PHOTO(R.string.review_photo),
     NAME(R.string.review_name),
-    NICKNAME(R.string.field_nickname),
-    MAIDEN(R.string.field_maiden),
-    PHONETIC_FIRST(R.string.field_phonetic_first),
-    PHONETIC_MIDDLE(R.string.field_phonetic_middle),
-    PHONETIC_LAST(R.string.field_phonetic_last),
     PHONE(R.string.mycard_phone),
     EMAIL(R.string.mycard_email),
     COMPANY(R.string.mycard_company),
-    PHONETIC_COMPANY(R.string.field_phonetic_company),
-    JOB_TITLE(R.string.mycard_job_title),
-    DEPARTMENT(R.string.field_department),
     URL(R.string.review_url),
     ADDRESS(R.string.review_address),
     BIRTHDAY(R.string.review_birthday),
@@ -102,16 +94,7 @@ object ImportDiff {
         single(Field.NAME, form.fullName, incoming.fullName) {
             first.setTextAndPlaceCursorAtEnd(incoming.firstName.trim())
             last.setTextAndPlaceCursorAtEnd(incoming.lastName.trim())
-            for ((e, v) in listOf(Extra.PREFIX to incoming.prefix, Extra.MIDDLE to incoming.middleName, Extra.SUFFIX to incoming.suffix)) {
-                field(e).setTextAndPlaceCursorAtEnd(v.trim())
-                if (v.isNotBlank()) show(e)
-            }
         }
-        extra(Field.NICKNAME, Extra.NICKNAME, form.nickname, incoming.nickname)
-        extra(Field.MAIDEN, Extra.MAIDEN, form.maidenName, incoming.maidenName)
-        extra(Field.PHONETIC_FIRST, Extra.PHONETIC_FIRST, form.phoneticFirst, incoming.phoneticFirst)
-        extra(Field.PHONETIC_MIDDLE, Extra.PHONETIC_MIDDLE, form.phoneticMiddle, incoming.phoneticMiddle)
-        extra(Field.PHONETIC_LAST, Extra.PHONETIC_LAST, form.phoneticLast, incoming.phoneticLast)
         val phones = form.phones.map { VCard.phoneDigits(it.value) }.toMutableList()
         for (p in incoming.usablePhones) {
             val digits = VCard.phoneDigits(p.value)
@@ -131,9 +114,6 @@ object ImportDiff {
             add(ImportItem(Field.EMAIL, null, Shown.Text(e.value.trim()), e.label) { addEntry(this.emails, e.label, e.value.trim()) })
         }
         single(Field.COMPANY, form.company, incoming.company) { company.setTextAndPlaceCursorAtEnd(incoming.company.trim()) }
-        extra(Field.PHONETIC_COMPANY, Extra.PHONETIC_COMPANY, form.phoneticCompany, incoming.phoneticCompany)
-        extra(Field.JOB_TITLE, Extra.JOB_TITLE, form.jobTitle, incoming.jobTitle)
-        extra(Field.DEPARTMENT, Extra.DEPARTMENT, form.department, incoming.department)
         val urls = form.urls.map { sameUrl(it.value) }.toMutableSet()
         for (u in incoming.urls.filter { it.value.isNotBlank() }) {
             val shown = Shown.Text(u.value.trim())
@@ -162,13 +142,6 @@ object ImportDiff {
         accounts(Field.SOCIAL, form.socials, incoming.socials, SocialService::title) { socials }
         single(Field.NOTE, form.note, incoming.note) { note.setTextAndPlaceCursorAtEnd(incoming.note.trim()) }
     }
-
-    /** A field iOS keeps behind "add field": listed like [single], and shown in the form once taken. */
-    private fun MutableList<ImportItem>.extra(field: Field, extra: Extra, now: String, new: String) =
-        single(field, now, new) {
-            field(extra).setTextAndPlaceCursorAtEnd(new.trim())
-            show(extra)
-        }
 
     /** Social profiles: new ones to tick, ones already on the card greyed out. */
     private fun MutableList<ImportItem>.accounts(

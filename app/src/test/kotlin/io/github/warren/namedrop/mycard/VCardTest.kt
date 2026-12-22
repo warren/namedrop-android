@@ -12,7 +12,7 @@ import java.time.LocalDate
 
 class VCardTest {
     private val full = ContactCard(
-        firstName = "Ada Byron", lastName = "Lovelace", company = "Analytical; Engines", jobTitle = "Programmer",
+        firstName = "Ada Byron", lastName = "Lovelace", company = "Analytical; Engines",
         phones = listOf(Labeled(Label.MOBILE, "+1 (555) 010-2030"), Labeled(Label.WORK, "555 0199")),
         emails = listOf(Labeled(Label.HOME, "ada@example.com"), Labeled(Label.WORK, "ada@work.example")),
         urls = listOf(Labeled(Label.HOMEPAGE, "https://example.com/ada"), Labeled(Label.WORK, "https://work.example/ada")),
@@ -82,7 +82,7 @@ class VCardTest {
     @Test
     fun nameFromNOrFnAndEscapes() {
         val card = "BEGIN:VCARD\nVERSION:3.0\nN:Doe;Jane;;Dr.;\nEMAIL;TYPE=INTERNET:jane@example.com\nEND:VCARD\n"
-        assertEquals("Dr. Jane Doe", VCard.read(card.toByteArray()).fullName)
+        assertEquals("Jane Doe", VCard.read(card.toByteArray()).fullName) // prefixes aren't kept
         val escaped = "BEGIN:VCARD\nFN:Smith\\, John\nEND:VCARD\n"
         assertEquals("Smith, John", VCard.read(escaped.toByteArray()).fullName)
     }
@@ -122,29 +122,29 @@ class VCardTest {
     @Test
     fun theRestOfIosFieldsRoundTrip() {
         val card = ContactCard(
-            firstName = "Ada", lastName = "Lovelace", prefix = "Dr.", middleName = "Augusta", suffix = "PhD",
-            nickname = "Countess", maidenName = "Byron", phoneticFirst = "AY-duh", phoneticMiddle = "aw-GUS-tuh",
-            phoneticLast = "LUV-lace", company = "Engines", phoneticCompany = "EN-jins", department = "Research",
+            firstName = "Ada", lastName = "Lovelace", company = "Engines",
             phones = listOf(Labeled(Label.HOME_FAX, "555 0100"), Labeled(Label("studio"), "555 0101"), Labeled(Label.SCHOOL, "555 0102")),
             emails = listOf(Labeled(Label.ICLOUD, "ada@icloud.example")),
             socials = listOf(ContactCard.Social("mastodon", "ada@example.social")),
         )
         val text = String(VCard.write(card)).replace("\r\n ", "")
-        assertTrue(text, "N:Lovelace;Ada;Augusta;Dr.;PhD\r\n" in text)
-        assertTrue(text, "FN:Dr. Ada Augusta Lovelace PhD\r\n" in text)
-        assertTrue(text, "ORG:Engines;Research\r\n" in text)
+        assertTrue(text, "N:Lovelace;Ada;;;\r\n" in text)
+        assertTrue(text, "FN:Ada Lovelace\r\n" in text)
+        assertTrue(text, "ORG:Engines\r\n" in text)
         assertTrue(text, "TEL;type=HOME;type=FAX;type=pref:555 0100\r\n" in text)
         assertTrue(text, "X-ABLabel:studio\r\n" in text)
         assertEquals(card, VCard.read(text.toByteArray()))
     }
 
     @Test
-    fun datesRelatedNamesAndInstantMessagesAreLeftOut() {
-        // Not offered in the editor, so an imported card's ones aren't kept (or sent) either.
-        val card = VCard.read(("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nTEL:555 0100\r\n" +
+    fun fieldsTheEditorDoesntOfferAreLeftOut() {
+        // Not in the editor, so an imported card's ones aren't kept (or sent) either.
+        val card = VCard.read(("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lovelace;Ada;Augusta;Dr.;PhD\r\nFN:Dr. Ada Augusta Lovelace PhD\r\n" +
+            "NICKNAME:Countess\r\nX-MAIDENNAME:Byron\r\nX-PHONETIC-FIRST-NAME:AY-duh\r\nTITLE:Programmer\r\n" +
+            "ORG:Engines;Research\r\nX-PHONETIC-ORG:EN-jins\r\nTEL:555 0100\r\n" +
             "item1.X-ABDATE:1835-07-08\r\nitem1.X-ABLabel:_\$!<Anniversary>!\$_\r\n" +
             "item2.X-ABRELATEDNAMES:Anne\r\nitem2.X-ABLabel:_\$!<Mother>!\$_\r\n" +
             "IMPP;X-SERVICE-TYPE=Skype:skype:ada.l\r\nEND:VCARD\r\n").toByteArray())
-        assertEquals(ContactCard(firstName = "Ada", phones = listOf(Labeled(Label.OTHER, "555 0100"))), card)
+        assertEquals(ContactCard(firstName = "Ada", lastName = "Lovelace", company = "Engines", phones = listOf(Labeled(Label.OTHER, "555 0100"))), card)
     }
 }

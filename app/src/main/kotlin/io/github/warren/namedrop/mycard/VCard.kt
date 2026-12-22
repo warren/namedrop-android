@@ -28,13 +28,6 @@ object VCard {
         var fn: String? = null
         var n: List<String>? = null
         var org: List<String>? = null
-        var title = ""
-        var nickname = ""
-        var maiden = ""
-        var phFirst = ""
-        var phMiddle = ""
-        var phLast = ""
-        var phOrg = ""
         val phones = mutableListOf<ContactCard.Labeled>()
         val emails = mutableListOf<ContactCard.Labeled>()
         val urls = mutableListOf<ContactCard.Labeled>()
@@ -57,13 +50,6 @@ object VCard {
                 l.name == "FN" -> if (fn == null) fn = decode(l).trim()
                 l.name == "N" -> if (n == null) n = components(l).map(String::trim)
                 l.name == "ORG" -> if (org == null) org = components(l).map(String::trim)
-                l.name == "TITLE" -> if (title.isEmpty()) title = decode(l).trim()
-                l.name == "NICKNAME" -> if (nickname.isEmpty()) nickname = decode(l).trim()
-                l.name == "X-MAIDENNAME" -> if (maiden.isEmpty()) maiden = decode(l).trim()
-                l.name == "X-PHONETIC-FIRST-NAME" -> if (phFirst.isEmpty()) phFirst = decode(l).trim()
-                l.name == "X-PHONETIC-MIDDLE-NAME" -> if (phMiddle.isEmpty()) phMiddle = decode(l).trim()
-                l.name == "X-PHONETIC-LAST-NAME" -> if (phLast.isEmpty()) phLast = decode(l).trim()
-                l.name == "X-PHONETIC-ORG" -> if (phOrg.isEmpty()) phOrg = decode(l).trim()
                 l.name == "TEL" -> decode(l).trim().removePrefix("tel:").takeIf { it.isNotEmpty() }
                     ?.let { phones += ContactCard.Labeled(labelOf(l), it) }
                 l.name == "EMAIL" -> decode(l).trim().takeIf { it.isNotEmpty() }
@@ -84,18 +70,14 @@ object VCard {
                 l.name == "PHOTO" -> if (photo == null) photo = photoBytes(l)
             }
         }
-        // N: last; first; middle; prefix; suffix. Without one, split FN.
+        // N: last; first (middle, prefix and suffix aren't kept). Without one, split FN.
         val name = n?.takeIf { it.any(String::isNotBlank) }
         val (first, last) = if (name != null) name.getOrElse(1) { "" } to name[0] else fn?.let(::splitName) ?: ("" to "")
         return ContactCard(
             firstName = first, lastName = last,
-            company = org?.firstOrNull().orEmpty(), jobTitle = title,
+            company = org?.firstOrNull().orEmpty(),
             phones = phones, emails = emails, urls = urls, addresses = addresses, socials = socials,
             birthday = birthday, note = note, photo = photo,
-            prefix = name?.getOrNull(3).orEmpty(), middleName = name?.getOrNull(2).orEmpty(), suffix = name?.getOrNull(4).orEmpty(),
-            nickname = nickname, maidenName = maiden,
-            phoneticFirst = phFirst, phoneticMiddle = phMiddle, phoneticLast = phLast, phoneticCompany = phOrg,
-            department = org?.drop(1)?.firstOrNull { it.isNotEmpty() }.orEmpty(),
         )
     }
 
@@ -103,17 +85,9 @@ object VCard {
         val lines = buildList {
             add("BEGIN:VCARD")
             add("VERSION:3.0")
-            add("N:" + listOf(card.lastName, card.firstName, card.middleName, card.prefix, card.suffix).joinToString(";") { escape(it.trim()) })
+            add("N:" + listOf(card.lastName, card.firstName, "", "", "").joinToString(";") { escape(it.trim()) })
             add("FN:${escape(card.fullName)}")
-            // An iPhone shows a nickname as the big name, as it does for its own contacts.
-            text("NICKNAME", card.nickname)
-            text("X-MAIDENNAME", card.maidenName)
-            text("X-PHONETIC-FIRST-NAME", card.phoneticFirst)
-            text("X-PHONETIC-MIDDLE-NAME", card.phoneticMiddle)
-            text("X-PHONETIC-LAST-NAME", card.phoneticLast)
-            if (card.company.isNotBlank() || card.department.isNotBlank()) add("ORG:${escape(card.company.trim())};${escape(card.department.trim())}")
-            text("X-PHONETIC-ORG", card.phoneticCompany)
-            text("TITLE", card.jobTitle)
+            if (card.company.isNotBlank()) add("ORG:${escape(card.company.trim())}")
             var item = 0
             // A labelled entry: TYPE values for the labels vCard has, else a grouped X-ABLabel line, as iOS writes it.
             fun entry(name: String, fixed: List<String>, label: ContactCard.Label, first: Boolean, value: String) {

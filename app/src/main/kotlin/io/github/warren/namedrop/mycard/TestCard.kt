@@ -30,7 +30,6 @@ object TestCard {
             .map { it.trimEnd('\r') }
             .filter { it.isNotEmpty() && !it.startsWith("END:VCARD", ignoreCase = true) }
         val extra = listOf(
-            "NICKNAME:Tester",
             "ORG:Test Org;Test Dept",
             "TITLE:Test Title",
             "TEL;type=WORK;type=VOICE:+1 (555) 010-0199",

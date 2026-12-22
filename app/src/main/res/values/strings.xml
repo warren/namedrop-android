@@ -47,7 +47,6 @@
     <string name="mycard_first">First name</string>
     <string name="mycard_last">Last name</string>
     <string name="mycard_company">Company</string>
-    <string name="mycard_job_title">Job title</string>
     <string name="mycard_add_photo">Add Photo</string>
     <string name="mycard_crop">Crop Photo</string>
     <string name="mycard_choose">Choose</string>
@@ -110,17 +109,6 @@
     <string name="setup_run_termux">Run in Termux:</string>
     <string name="setup_share">Share</string>
     <string name="setup_copy">Copy</string>
-    <string name="field_prefix">Prefix</string>
-    <string name="field_phonetic_first">Phonetic first name</string>
-    <string name="field_middle">Middle name</string>
-    <string name="field_phonetic_middle">Phonetic middle name</string>
-    <string name="field_phonetic_last">Phonetic last name</string>
-    <string name="field_maiden">Maiden name</string>
-    <string name="field_suffix">Suffix</string>
-    <string name="field_nickname">Nickname</string>
-    <string name="field_department">Department</string>
-    <string name="field_phonetic_company">Phonetic company name</string>
-    <string name="mycard_add_field">add field</string>
     <string name="mycard_custom_label">Add Custom Label</string>
     <string name="mycard_custom_label_title">Custom Label</string>
     <string name="mycard_custom_service">Add Custom Service</string>
@@ -131,6 +119,6 @@
     <string name="share_url">url</string>
     <string name="share_address">address</string>
     <string name="share_birthday">birthday</string>
-    <string name="share_job">job</string>
+    <string name="share_job">company</string>
     <string name="share_notes">notes</string>
 </resources>

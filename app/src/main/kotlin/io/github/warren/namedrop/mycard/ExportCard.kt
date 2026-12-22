@@ -3,9 +3,13 @@ package io.github.warren.namedrop.mycard
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import io.github.warren.namedrop.airdrop.ReceivedCards
 import java.io.File
 
-/** "Export contact card to…": the card as a .vcf, handed to Android's share sheet. */
+/**
+ * "Export contact card to…": the card as a .vcf, handed to Android's share sheet, with the phone's
+ * Contacts app offered too (it opens the card to save, as after a swap; it doesn't take shares).
+ */
 object ExportCard {
     fun share(context: Context, card: ContactCard) {
         val dir = File(context.filesDir, "export").apply { mkdirs() }
@@ -17,6 +21,8 @@ object ExportCard {
             .setType("text/x-vcard")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, null))
+        val chooser = Intent.createChooser(send, null)
+        ReceivedCards.contactsIntent(context, file)?.let { chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(it)) }
+        context.startActivity(chooser)
     }
 }

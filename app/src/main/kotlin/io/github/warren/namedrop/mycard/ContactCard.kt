@@ -10,7 +10,6 @@ data class ContactCard(
     val firstName: String = "",
     val lastName: String = "",
     val company: String = "",
-    val jobTitle: String = "",
     val phones: List<Labeled> = emptyList(),
     val emails: List<Labeled> = emptyList(),
     val urls: List<Labeled> = emptyList(),
@@ -20,17 +19,6 @@ data class ContactCard(
     val note: String = "",
     /** A square JPEG, or null. */
     val photo: ByteArray? = null,
-    // The fields iOS keeps behind "add field", and the rarer lists.
-    val prefix: String = "",
-    val middleName: String = "",
-    val suffix: String = "",
-    val nickname: String = "",
-    val maidenName: String = "",
-    val phoneticFirst: String = "",
-    val phoneticMiddle: String = "",
-    val phoneticLast: String = "",
-    val phoneticCompany: String = "",
-    val department: String = "",
 ) {
     data class Labeled(val label: Label, val value: String)
 
@@ -94,9 +82,9 @@ data class ContactCard(
         }
     }
 
-    /** The name as iOS shows it: prefix, first, middle, last, suffix. */
+    /** The name as iOS shows it: first, then last. */
     val fullName: String
-        get() = listOf(prefix, firstName, middleName, lastName, suffix).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+        get() = listOf(firstName, lastName).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
     /** Phone numbers and emails with anything in them: whatever was typed is kept and can be sent. */
     val usablePhones get() = phones.filter { it.value.isNotBlank() }
@@ -112,8 +100,6 @@ data class ContactCard(
     override fun hashCode(): Int = fields().hashCode() * 31 + (photo?.contentHashCode() ?: 0)
 
     private fun fields() = listOf(
-        firstName, lastName, company, jobTitle, phones, emails, urls, addresses, socials, birthday, note,
-        prefix, middleName, suffix, nickname, maidenName, phoneticFirst, phoneticMiddle, phoneticLast, phoneticCompany,
-        department,
+        firstName, lastName, company, phones, emails, urls, addresses, socials, birthday, note,
     )
 }

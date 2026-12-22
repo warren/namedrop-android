@@ -294,24 +294,6 @@ private fun rememberImports(onCard: (ContactCard, ImportSource) -> Unit): Import
     )
 }
 
-/**
- * The fields iOS keeps behind "add field", in the order its menu lists them. Each shows in the name
- * section once it has a value or is added.
- */
-enum class Extra(@StringRes val title: Int) {
-    PREFIX(R.string.field_prefix),
-    PHONETIC_FIRST(R.string.field_phonetic_first),
-    MIDDLE(R.string.field_middle),
-    PHONETIC_MIDDLE(R.string.field_phonetic_middle),
-    PHONETIC_LAST(R.string.field_phonetic_last),
-    MAIDEN(R.string.field_maiden),
-    SUFFIX(R.string.field_suffix),
-    NICKNAME(R.string.field_nickname),
-    JOB_TITLE(R.string.mycard_job_title),
-    DEPARTMENT(R.string.field_department),
-    PHONETIC_COMPANY(R.string.field_phonetic_company),
-}
-
 /** The editor's working copy; [build] turns it back into a card (empty rows dropped). */
 @Stable
 class CardEditorState(initial: ContactCard?) {
@@ -343,22 +325,6 @@ class CardEditorState(initial: ContactCard?) {
     val first = TextFieldState(initial?.firstName.orEmpty())
     val last = TextFieldState(initial?.lastName.orEmpty())
     val company = TextFieldState(initial?.company.orEmpty())
-    private val extraFields = mapOf(
-        Extra.PREFIX to initial?.prefix, Extra.PHONETIC_FIRST to initial?.phoneticFirst, Extra.MIDDLE to initial?.middleName,
-        Extra.PHONETIC_MIDDLE to initial?.phoneticMiddle, Extra.PHONETIC_LAST to initial?.phoneticLast,
-        Extra.MAIDEN to initial?.maidenName, Extra.SUFFIX to initial?.suffix, Extra.NICKNAME to initial?.nickname,
-        Extra.JOB_TITLE to initial?.jobTitle, Extra.DEPARTMENT to initial?.department, Extra.PHONETIC_COMPANY to initial?.phoneticCompany,
-    ).mapValues { (_, v) -> TextFieldState(v.orEmpty()) }
-
-    fun field(e: Extra): TextFieldState = extraFields.getValue(e)
-
-    /** The "add field" fields on show: the ones with a value, then any added. */
-    val extras = mutableStateListOf<Extra>().apply { addAll(Extra.entries.filter { field(it).text.isNotBlank() }) }
-
-    fun show(e: Extra) {
-        if (e !in extras) extras += e
-    }
-
     // A new card opens with one phone and one email row, so typing starts at once.
     val phones = mutableStateListOf<Entry>().apply {
         addAll(initial?.phones?.map { Entry(it.label, PhoneFormat.editable(it.value)) } ?: listOf(Entry(Label.MOBILE, "")))
@@ -375,14 +341,12 @@ class CardEditorState(initial: ContactCard?) {
 
     fun build(): ContactCard {
         fun text(t: TextFieldState) = t.text.toString().trim()
-        fun extra(e: Extra) = text(field(e))
         fun List<Entry>.built() = map { ContactCard.Labeled(it.label, text(it.text)) }.filter { it.value.isNotEmpty() }
         fun List<SocialEntry>.built() = map { ContactCard.Social(it.service, text(it.user).removePrefix("@")) }.filter { it.user.isNotEmpty() }
         return ContactCard(
             firstName = text(first),
             lastName = text(last),
             company = text(company),
-            jobTitle = extra(Extra.JOB_TITLE),
             phones = phones.built(),
             emails = emails.built(),
             urls = urls.built(),
@@ -391,16 +355,6 @@ class CardEditorState(initial: ContactCard?) {
             birthday = birthday,
             note = text(note),
             photo = photo,
-            prefix = extra(Extra.PREFIX),
-            middleName = extra(Extra.MIDDLE),
-            suffix = extra(Extra.SUFFIX),
-            nickname = extra(Extra.NICKNAME),
-            maidenName = extra(Extra.MAIDEN),
-            phoneticFirst = extra(Extra.PHONETIC_FIRST),
-            phoneticMiddle = extra(Extra.PHONETIC_MIDDLE),
-            phoneticLast = extra(Extra.PHONETIC_LAST),
-            phoneticCompany = extra(Extra.PHONETIC_COMPANY),
-            department = extra(Extra.DEPARTMENT),
         )
     }
 }
@@ -471,57 +425,19 @@ private fun CardEditor(state: CardEditorState, imports: Imports) {
                 )
             }
         }
-        AddFieldRow(state)
         // Act on the whole card, so they sit below the fields rather than among them.
         val context = LocalContext.current
         ImportButton(imports) { ExportCard.share(context, state.build()) }
     }
 }
 
-/** First, last and company, with any "add field" fields where iOS puts them. */
+/** First, last and company. */
 @Composable
 private fun NameSection(state: CardEditorState) {
-    val shown = state.extras
-    val rows = buildList {
-        fun extra(e: Extra) {
-            if (e in shown) add(state.field(e) to e.title)
-        }
-        extra(Extra.PREFIX)
-        add(state.first to R.string.mycard_first)
-        extra(Extra.PHONETIC_FIRST)
-        extra(Extra.MIDDLE)
-        extra(Extra.PHONETIC_MIDDLE)
-        add(state.last to R.string.mycard_last)
-        extra(Extra.PHONETIC_LAST)
-        extra(Extra.MAIDEN)
-        extra(Extra.SUFFIX)
-        extra(Extra.NICKNAME)
-        add(state.company to R.string.mycard_company)
-        extra(Extra.PHONETIC_COMPANY)
-        extra(Extra.JOB_TITLE)
-        extra(Extra.DEPARTMENT)
-    }
+    val rows = listOf(state.first to R.string.mycard_first, state.last to R.string.mycard_last, state.company to R.string.mycard_company)
     Section {
         rows.forEachIndexed { i, (field, placeholder) ->
             SectionRow(divider = i < rows.lastIndex) { RowTextField(field, stringResource(placeholder), keyboardOptions = words) }
-        }
-    }
-}
-
-/** "add field": a menu of the fields not on show yet. */
-@Composable
-private fun AddFieldRow(state: CardEditorState) {
-    val hidden = Extra.entries.filter { it !in state.extras }
-    if (hidden.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    Section {
-        Box {
-            AddRow(stringResource(R.string.mycard_add_field)) { open = true }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for (e in hidden) {
-                    DropdownMenuItem(text = { Text(stringResource(e.title)) }, onClick = { state.show(e); open = false })
-                }
-            }
         }
     }
 }

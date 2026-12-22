@@ -16,12 +16,10 @@ import java.time.LocalDate
 class ShareChoiceTest {
     /** Every field filled in, every item kind present, two of each handle, custom labels too. */
     private val full = ContactCard(
-        firstName = "Ada", lastName = "Lovelace", prefix = "Dr.", middleName = "Augusta", suffix = "PhD",
-        nickname = "Countess", maidenName = "Byron", phoneticFirst = "AY-duh", phoneticMiddle = "aw-GUS-tuh",
-        phoneticLast = "LUV-lace", photo = byteArrayOf(-1, -40, -1, -32) + ByteArray(60) { it.toByte() },
+        firstName = "Ada", lastName = "Lovelace", photo = byteArrayOf(-1, -40, -1, -32) + ByteArray(60) { it.toByte() },
         phones = listOf(Labeled(Label.MOBILE, "(415) 555-0100"), Labeled(Label("studio"), "(415) 555-0101")),
         emails = listOf(Labeled(Label.HOME, "ada@example.com"), Labeled(Label.ICLOUD, "ada@icloud.example"), Labeled(Label("lab"), "ada@lab.example")),
-        company = "Analytical Engines", jobTitle = "Programmer", department = "Research", phoneticCompany = "an-uh-LIT-ik-ul",
+        company = "Analytical Engines",
         urls = listOf(Labeled(Label.HOMEPAGE, "https://ada.example"), Labeled(Label("blog"), "https://blog.ada.example")),
         addresses = listOf(ContactCard.Address("1 Test St", "Testville", "CA", "94000", "United States", Label.HOME)),
         birthday = LocalDate.of(1815, 12, 10),
