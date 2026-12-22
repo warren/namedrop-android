@@ -16,10 +16,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
+import io.github.warren.namedrop.ui.Chevron
 import io.github.warren.namedrop.ui.IosSwitch
 import io.github.warren.namedrop.ui.LargeTitle
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
+import io.github.warren.namedrop.ui.ValueRow
 import io.github.warren.namedrop.ui.theme.Ios
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,30 +41,74 @@ import androidx.compose.ui.unit.dp
 import io.github.warren.namedrop.R
 
 @Composable
-fun SettingsScreen(showDetails: Boolean, onShowDetails: (Boolean) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    hideRipple: Boolean,
+    onHideRipple: (Boolean) -> Unit,
+    showDetails: Boolean,
+    onShowDetails: (Boolean) -> Unit,
+    /** The two one-time setup steps, checked each time the app comes to the front. */
+    linkGranted: Boolean,
+    canOverlay: Boolean,
+    /** e.g. "0.1.0 (1)". */
+    version: String,
+    onOpenSource: () -> Unit,
+    onOpenReceived: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier.fillMaxSize().background(Ios.colors.groupedBackground).systemBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        LargeTitle(stringResource(R.string.settings), leading = {
-            // iOS back button: a chevron and the previous screen's title, in the tint colour.
-            Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) { BackIcon(stringResource(R.string.settings_back)) }
-                Text(stringResource(R.string.app_name), style = Ios.type.body, color = Ios.colors.tint)
+        LargeTitle(stringResource(R.string.settings), leading = { BackButton(stringResource(R.string.app_name), onBack) })
+        Section {
+            SectionRow(onClick = onOpenReceived) {
+                Text(stringResource(R.string.received_title), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+                Chevron()
             }
-        })
+        }
         Section {
             SectionRow {
+                Text(stringResource(R.string.settings_hide_ripple), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+                IosSwitch(checked = hideRipple, onCheckedChange = onHideRipple)
+            }
+        }
+        Section(header = stringResource(R.string.settings_setup)) {
+            SetupRow(stringResource(R.string.settings_link), linkGranted, divider = true)
+            SetupRow(stringResource(R.string.settings_overlay), canOverlay)
+        }
+        Section(header = stringResource(R.string.settings_developer)) {
+            SectionRow(divider = true) {
                 Text(stringResource(R.string.settings_details), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
                 IosSwitch(checked = showDetails, onCheckedChange = onShowDetails)
+            }
+            ValueRow(stringResource(R.string.settings_version), version, divider = true)
+            SectionRow(onClick = onOpenSource) {
+                Text(stringResource(R.string.settings_source), style = Ios.type.body, color = Ios.colors.tint, modifier = Modifier.weight(1f))
             }
         }
     }
 }
+
+/** iOS back button: a chevron and the previous screen's title, in the tint colour. */
+@Composable
+internal fun BackButton(title: String, onBack: () -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(end = 8.dp, top = 6.dp, bottom = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) { BackIcon(stringResource(R.string.settings_back)) }
+    Text(title, style = Ios.type.body, color = Ios.colors.tint)
+}
+
+/** A setup step and whether it's done: green "On", or red "Needs setup". */
+@Composable
+private fun SetupRow(label: String, ok: Boolean, divider: Boolean = false) = ValueRow(
+    label,
+    stringResource(if (ok) R.string.settings_on else R.string.settings_needs_setup),
+    divider = divider,
+    valueColor = if (ok) Ios.colors.success else Ios.colors.destructive,
+)
 
 /** A gear, drawn here so the app needs no icon library. */
 @Composable

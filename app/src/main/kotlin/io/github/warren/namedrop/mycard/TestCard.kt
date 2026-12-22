@@ -48,6 +48,19 @@ object TestCard {
     /** vCard 3.0 line folding: 75 octets, continuation lines start with a space. */
     private fun fold(line: String): String = line.chunked(74).joinToString("\r\n ")
 
+    /** A landscape test image for the crop screen (debug builds). */
+    fun testBitmap(): Bitmap {
+        val w = 1600
+        val h = 1000
+        val bmp = createBitmap(w, h)
+        val c = Canvas(bmp)
+        val bg = Paint().apply { shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF5AC8FA.toInt(), 0xFF5856D6.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFCC00.toInt() }
+        c.drawCircle(w * 0.7f, h * 0.4f, 160f, dot)
+        return bmp
+    }
+
     /** A 400 x 400 gradient square with initials, as a JPEG. */
     private fun photoJpeg(name: String): ByteArray {
         val size = 400

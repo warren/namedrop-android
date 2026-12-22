@@ -1,6 +1,9 @@
 package io.github.warren.namedrop.airdrop
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,4 +26,34 @@ object ReceivedCards {
         file.writeBytes(card.vcard)
         return Saved(name, file).also { _latest.value = it }
     }
+
+    /**
+     * Hands a kept card to Contacts as the .vcf itself, so everything in it (the photo too) is
+     * imported; a filled-in "new contact" screen drops the photo.
+     */
+    fun openIntent(context: Context, file: File): Intent {
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.cards", file), "text/x-vcard")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Straight to a contacts app that imports vCards (the phone's own first); otherwise Android lets the user pick.
+        val pm = context.packageManager
+        val contactsApps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS), 0)
+            .map { it.activityInfo.applicationInfo }
+        val importers = pm.queryIntentActivities(view, 0).map { it.activityInfo.packageName }.toSet()
+        val contacts = contactsApps.filter { it.packageName in importers }
+            .sortedByDescending { it.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+            .firstOrNull()?.packageName
+        val direct = contacts?.let { Intent(view).setPackage(it) }
+        return direct?.takeIf { it.resolveActivity(context.packageManager) != null } ?: view
+    }
+
+    /** Deletes every kept card. */
+    fun clear(context: Context) {
+        all(context).forEach { it.delete() }
+        _latest.value = null
+    }
+
+    /** Every card kept, newest first. */
+    fun all(context: Context): List<File> =
+        dir(context).listFiles { f -> f.name.endsWith(".vcf") }.orEmpty().sortedByDescending { it.lastModified() }
 }

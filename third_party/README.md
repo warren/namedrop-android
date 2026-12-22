@@ -59,7 +59,3 @@ share makes it span two). The app turns that check off with the system property
 ## Fonts
 
 `inter/`: Inter, the app's typeface (SIL Open Font License 1.1, not LGPL). See `inter/README.md`.
-
-## Images
-
-- `android-robot/`: the Android robot head shown in the app's title (CC BY 3.0, Google).

@@ -1,7 +1,23 @@
 package io.github.warren.namedrop.ui
 
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -28,6 +44,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +61,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,7 +77,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import io.github.warren.namedrop.ui.theme.Ios
 
 /** Standard iOS margins: 16 dp to the section, 16 dp inside rows. */
@@ -64,14 +89,7 @@ private val RowCorner = 12.dp
 
 /** A large left-aligned title with optional controls on the right, like an iOS navigation bar. */
 @Composable
-fun LargeTitle(
-    text: String,
-    modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
-    /** Drawn after the text, its bottom on the text's baseline (e.g. a logo). */
-    after: (@Composable RowScope.() -> Unit)? = null,
-) {
+fun LargeTitle(text: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, trailing: (@Composable RowScope.() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(horizontal = ScreenMargin)) {
         if (leading != null || trailing != null) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,10 +98,7 @@ fun LargeTitle(
                 trailing?.invoke(this)
             }
         }
-        Row(Modifier.padding(top = 2.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text, style = Ios.type.largeTitle, color = Ios.colors.label, modifier = Modifier.alignByBaseline())
-            after?.invoke(this)
-        }
+        Text(text, style = Ios.type.largeTitle, color = Ios.colors.label, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
     }
 }
 
@@ -148,9 +163,10 @@ fun SectionRow(
 
 /** A row with a label on the left and a value (or control) on the right. */
 @Composable
-fun ValueRow(label: String, value: String, divider: Boolean = false) = SectionRow(divider = divider) {
-    Text(label, style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
-    Text(value, style = Ios.type.body, color = Ios.colors.secondaryLabel, textAlign = TextAlign.End)
+fun ValueRow(label: String, value: String, divider: Boolean = false, valueColor: Color = Ios.colors.secondaryLabel) = SectionRow(divider = divider) {
+    // The label keeps its width; a long value wraps instead (it used to squeeze the label to one letter a line).
+    Text(label, style = Ios.type.body, color = Ios.colors.label, softWrap = false)
+    Text(value, style = Ios.type.body, color = valueColor, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
 }
 
 /** The chevron at the end of a row that opens something. */
@@ -162,6 +178,67 @@ fun Chevron() {
         val h = size.height
         drawLine(c, Offset(w * 0.15f, h * 0.1f), Offset(w * 0.85f, h * 0.5f), 2.dp.toPx(), StrokeCap.Round)
         drawLine(c, Offset(w * 0.85f, h * 0.5f), Offset(w * 0.15f, h * 0.9f), 2.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/** A selection circle: filled with a tick when [checked], an empty ring when not; grey when [dimmed]. */
+@Composable
+fun CheckCircle(checked: Boolean, dimmed: Boolean = false) {
+    val tint = if (dimmed) Ios.colors.tertiaryLabel else Ios.colors.tint
+    val ring = Ios.colors.tertiaryLabel
+    Canvas(Modifier.size(22.dp)) {
+        if (checked) {
+            drawCircle(tint)
+            val w = size.width
+            val tick = Path().apply {
+                moveTo(w * 0.28f, w * 0.52f)
+                lineTo(w * 0.44f, w * 0.67f)
+                lineTo(w * 0.72f, w * 0.36f)
+            }
+            drawPath(tick, Color.White, style = Stroke(w * 0.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        } else {
+            drawCircle(ring, radius = size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+        }
+    }
+}
+
+/** A sheet's top bar, as on iOS: [cancel] on the left, [title] in the middle, [confirm] in bold on the right. */
+@Composable
+fun SheetBar(title: String, cancel: String, onCancel: () -> Unit, confirm: String, confirmEnabled: Boolean, onConfirm: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onCancel) {
+            Text(cancel, style = Ios.type.body, color = Ios.colors.tint)
+        }
+        Text(title, style = Ios.type.headline, color = Ios.colors.label, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        TextButton(enabled = confirmEnabled, onClick = onConfirm) {
+            Text(confirm, style = Ios.type.headline, color = if (confirmEnabled) Ios.colors.tint else Ios.colors.tertiaryLabel)
+        }
+    }
+}
+
+/** A pencil in the tint colour: this row opens an editor. */
+@Composable
+fun PencilIcon() {
+    val c = Ios.colors.tint
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val stroke = Stroke(w * 0.08f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Drawn lying flat, then turned so the tip points down-left.
+        rotate(-45f) {
+            val top = w * 0.38f
+            val bottom = w * 0.62f
+            val body = Path().apply {
+                moveTo(w * 0.08f, w * 0.5f) // tip
+                lineTo(w * 0.28f, top)
+                lineTo(w * 0.92f, top)
+                lineTo(w * 0.92f, bottom)
+                lineTo(w * 0.28f, bottom)
+                close()
+            }
+            drawPath(body, c, style = stroke)
+            drawLine(c, Offset(w * 0.28f, top), Offset(w * 0.28f, bottom), stroke.width) // where the wood starts
+            drawLine(c, Offset(w * 0.78f, top), Offset(w * 0.78f, bottom), stroke.width) // the eraser band
+        }
     }
 }
 
@@ -274,10 +351,14 @@ fun RowTextField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     singleLine: Boolean = true,
+    inputTransformation: InputTransformation? = null,
+    outputTransformation: OutputTransformation? = null,
 ) {
     val style = Ios.type.body.copy(color = Ios.colors.label)
     BasicTextField(
         state = state,
+        inputTransformation = inputTransformation,
+        outputTransformation = outputTransformation,
         lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = 3),
         textStyle = style,
         cursorBrush = SolidColor(Ios.colors.tint),
@@ -298,9 +379,24 @@ fun Avatar(name: String, photo: ByteArray?, size: Dp, modifier: Modifier = Modif
     val bitmap = remember(photo) {
         photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
     }
+    Avatar(name, bitmap, size, modifier)
+}
+
+/** [Avatar] for a photo already decoded (off the main thread, for lists). */
+@Composable
+fun Avatar(name: String, bitmap: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
     if (bitmap == null) return Monogram(name, size, modifier)
     Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.size(size).clip(CircleShape))
 }
+
+/** A JPEG or PNG decoded at roughly [px] pixels across, for a small avatar; null if it won't decode. */
+fun smallPhoto(photo: ByteArray, px: Int): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(photo, 0, photo.size, bounds)
+    var sample = 1
+    while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= px) sample *= 2
+    BitmapFactory.decodeByteArray(photo, 0, photo.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+}.getOrNull()
 
 /** iOS's red minus and green plus circles, as in Contacts' edit mode. */
 @Composable
@@ -318,3 +414,84 @@ fun EditCircle(add: Boolean, modifier: Modifier = Modifier, description: String?
         if (add) drawLine(Color.White, Offset(center.x, center.y - bar / 2), Offset(center.x, center.y + bar / 2), strokeWidth = w, cap = StrokeCap.Round)
     }
 }
+
+/**
+ * The home screen's top: [title] centred, a settings button on the right, and, when [hint] is
+ * set, rings that slowly spread down from the top edge, where the iPhone touches.
+ */
+@Composable
+fun BumpHeader(
+    title: String,
+    hint: String?,
+    modifier: Modifier = Modifier,
+    /** False while a swap is under way: the rings fade out, and start afresh when it's true again. */
+    animating: Boolean = true,
+    /** The rings; off leaves the glow, title and hint. */
+    showRipple: Boolean = true,
+    trailing: @Composable () -> Unit,
+) {
+    val tint = Ios.colors.tint
+    // Ring clock in periods; it only runs while animating, and restarts from 0 each time.
+    val clock = remember { Animatable(0f) }
+    LaunchedEffect(animating) {
+        if (!animating) return@LaunchedEffect
+        clock.snapTo(0f)
+        clock.animateTo(RING_RUN_PERIODS, tween(RING_PERIOD_MS * RING_RUN_PERIODS.toInt(), easing = LinearEasing))
+    }
+    val fade by animateFloatAsState(if (animating) 1f else 0f, tween(400), label = "fade")
+    val ringPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE } }
+    // Drawn from the very top of the screen (behind the status bar); the content sits below it.
+    Box(modifier.fillMaxWidth()) {
+        if (hint != null && fade > 0f) {
+            Canvas(
+                Modifier
+                    .matchParentSize()
+                    .clipToBounds()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        // Fade the rings out towards the bottom instead of cutting them off.
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    },
+            ) {
+                val origin = Offset(size.width / 2, -40.dp.toPx())
+                // A soft glow from the top edge, breathing once per ring period.
+                val glow = (0.22f + 0.08f * sin(2f * PI.toFloat() * clock.value)) * fade
+                drawRect(Brush.radialGradient(listOf(tint.copy(alpha = glow), Color.Transparent), center = origin, radius = size.height * 1.1f))
+                val maxR = size.height * 1.35f
+                for (i in 0 until (if (showRipple) RINGS else 0)) {
+                    // Ring i starts i/RINGS of a period later, so after a restart they come out one by one.
+                    val age = clock.value - i.toFloat() / RINGS
+                    if (age < 0f) continue
+                    val p = age % 1f
+                    // Bright as it leaves the top edge, fading as it grows.
+                    val alpha = (1f - p) * 0.7f * fade
+                    // Sharp as it leaves the top edge, softer and softer as it spreads and fades.
+                    ringPaint.color = tint.copy(alpha = alpha).toArgb()
+                    ringPaint.strokeWidth = 3.dp.toPx()
+                    val blur = p * RING_MAX_BLUR.toPx()
+                    ringPaint.maskFilter = if (blur >= 0.5f) BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL) else null
+                    drawIntoCanvas { it.nativeCanvas.drawCircle(origin.x, origin.y, 40.dp.toPx() + p * maxR, ringPaint) }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp)) { trailing() }
+        Column(
+            Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 40.dp, bottom = if (hint != null) 96.dp else 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, style = Ios.type.largeTitle, color = Ios.colors.label)
+            if (hint != null) Text(hint, style = Ios.type.callout, color = Ios.colors.secondaryLabel)
+        }
+    }
+}
+
+private const val RINGS = 3
+private const val RING_PERIOD_MS = 6300
+private val RING_MAX_BLUR = 10.dp
+/** One long run (about 17 hours) stands in for "forever"; the screen is never on that long. */
+private const val RING_RUN_PERIODS = 10_000f

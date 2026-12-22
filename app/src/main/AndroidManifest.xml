@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- User-granted: the cover over Quick Share, and closing Quick Share from the background. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Only for "Use My Info" (the owner's "Your info" card) and "Import from Contacts", asked for at that moment. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <uses-feature android:name="android.hardware.nfc" android:required="true" />
     <uses-feature android:name="android.hardware.nfc.hce" android:required="true" />
@@ -14,6 +16,11 @@
     <queries>
         <!-- Quick Share, which raises the AirDrop link while its sheet is open. -->
         <package android:name="com.google.android.gms" />
+        <!-- The phone's Contacts app, so a received card goes straight to it (no app picker). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_CONTACTS" />
+        </intent>
     </queries>
 
     <application

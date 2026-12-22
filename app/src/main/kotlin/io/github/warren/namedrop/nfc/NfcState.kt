@@ -17,12 +17,23 @@ object NfcState {
     /** Card role: open the link this long after the redirect if the iPhone never resumes. */
     private const val KICK_FALLBACK_MS = 2_500L
 
+    /** Covers the handshake until the link opens (about 1 s after the resume). */
+    private const val TAP_HOLD_MS = 6_000L
+
     lateinit var card: SnapCard
         private set
 
     private val main = Handler(Looper.getMainLooper())
     private val _phase = MutableStateFlow(SnapCard.Phase.IDLE)
     val phase: StateFlow<SnapCard.Phase> = _phase.asStateFlow()
+
+    /**
+     * True from the moment an iPhone selects us until [TAP_HOLD_MS] later. With the link's own
+     * state (up until the exchange is over) this tells the UI a swap is under way.
+     */
+    private val _tapping = MutableStateFlow(false)
+    val tapping: StateFlow<Boolean> = _tapping.asStateFlow()
+    private val endTap = Runnable { _tapping.value = false }
 
     fun init(identity: Identity) {
         card = SnapCard(identity, Executors.newSingleThreadExecutor()) { event ->
@@ -36,6 +47,11 @@ object NfcState {
     private fun onEvent(event: SnapEvent) {
         _phase.value = card.phase
         AppLog.i(describe(event))
+        if (event is SnapEvent.Selected && !event.resuming) {
+            _tapping.value = true
+            main.removeCallbacks(endTap)
+            main.postDelayed(endTap, TAP_HOLD_MS)
+        }
         when (event) {
             is SnapEvent.Resumed -> LinkController.onHandshakeDone(event.listener)
             is SnapEvent.Redirected -> main.postDelayed({

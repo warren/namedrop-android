@@ -118,6 +118,17 @@ private val Styles = TextStyles(
 private val LocalPalette = staticCompositionLocalOf { Light }
 private val LocalTextStyles = staticCompositionLocalOf { Styles }
 
+/**
+ * Colours for a sheet over the screen. In dark mode iOS lifts a sheet a step (its background is the
+ * row grey, its rows one step lighter) so it stands apart from the screen behind; light mode is unchanged.
+ */
+@Composable
+fun SheetColors(content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    val sheet = if (p == Dark) p.copy(groupedBackground = p.rowBackground, rowBackground = Color(0xFF2C2C2E)) else p
+    CompositionLocalProvider(LocalPalette provides sheet, content = content)
+}
+
 object Ios {
     val colors: Palette @Composable get() = LocalPalette.current
     val type: TextStyles @Composable get() = LocalTextStyles.current

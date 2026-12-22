@@ -16,11 +16,15 @@ import io.github.warren.namedrop.airdrop.AirDropHandlers
 import io.github.warren.namedrop.airdrop.DiscoverServer
 import io.github.warren.namedrop.airdrop.QuicServer
 import io.github.warren.namedrop.airdrop.ReceivedCard
+import io.github.warren.namedrop.airdrop.OurCard
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.TestCard
 import io.github.warren.namedrop.mycard.toOurCard
+import io.github.warren.namedrop.mycard.ContactCard
+import io.github.warren.namedrop.mycard.ShareChoice
+import io.github.warren.namedrop.mycard.VCard
 import io.github.warren.namedrop.tls.SelfSignedCert
 import io.github.warren.namedrop.quietly
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,7 +90,7 @@ object LinkController {
     private var exchangeSent = false
     /** Our user's answer: true = Share. Completed by the cover, a timeout, or the link closing. */
     @Volatile private var choice = CompletableFuture<Boolean>()
-    private val cover by lazy { Cover(app) { link.post { close("cancelled") } } }
+    private val cover by lazy { Cover(app) { reason -> link.post { close(reason) } } }
 
     fun init(context: Context, identity: Identity) {
         app = context.applicationContext
@@ -121,6 +125,7 @@ object LinkController {
         linkSeen = false
         asked = false
         exchangeSent = false
+        received = null
         choice = CompletableFuture()
         _state.value = State.OPENING
 
@@ -231,6 +236,13 @@ object LinkController {
         choice = CompletableFuture()
         main.post { cover.show(app.getString(R.string.cover_connecting)) }
         askUser()
+        // Plays out the rest as if the iPhone sent a card, so the result screen can be checked too.
+        choice.thenAccept { share ->
+            link.postDelayed({
+                main.post { cover.setTheirs("Christie", ContactCard(firstName = "Christie", phones = listOf(ContactCard.Labeled(ContactCard.Label.MOBILE, "(415) 555-0123")))) }
+                showResult("Christie", share)
+            }, 1_000)
+        }
         link.postDelayed({ main.post { cover.hide() } }, 20_000)
     }
 
@@ -247,7 +259,6 @@ object LinkController {
         }
         main.post {
             cover.ask(
-                app.getString(R.string.cover_ask),
                 share = { c.complete(true); AppLog.i("user chose Share") },
                 receiveOnly = { c.complete(false); AppLog.i("user chose Receive Only") },
             )
@@ -263,13 +274,23 @@ object LinkController {
         val name = card?.let {
             val saved = ReceivedCards.save(app, it)
             AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B)")
+            received = saved.file
             saved.name
         }
         if (card == null) AppLog.i("/Exchange: the iPhone chose Receive Only")
-        if (name != null) main.post {
-            cover.setText(app.getString(if (cover.isAsking) R.string.cover_got_ask else R.string.cover_got, name))
+        val theirCard = card?.let { runCatching { VCard.read(it.vcard) }.getOrNull() }
+        if (name != null) {
+            val before = theirCard?.let { ShareChoice.leftOutFor(app, it) }
+            main.post {
+                cover.setTheirs(name, theirCard)
+                cover.setText(app.getString(R.string.cover_got, name))
+                before?.let(cover::suggest)
+            }
         }
-        val ours = if (waitForChoice()) TestCard.apply(MyCard.card.value?.toOurCard()) else null
+        val share = waitForChoice()
+        val sharing = cover.sharing
+        val ours = if (share) TestCard.apply(shareCard(sharing)) else null
+        if (ours != null && theirCard != null) ShareChoice.rememberFor(app, theirCard, sharing)
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
         showResult(name, ours != null)
         return AirDropHandlers.exchangeResponse(transferId, ours)
@@ -337,15 +358,20 @@ object LinkController {
             AppLog.i("reader: /Ask accepted by the iPhone +${since()} ms")
             link.post { rescheduleTimeout(CONSENT_WAIT_MS + 10_000) }
             val share = waitForChoice()
-            val ours = if (share) TestCard.apply(MyCard.card.value?.toOurCard()) else null
+            val ours = if (share) TestCard.apply(shareCard(cover.sharing)) else null
             AppLog.i(if (ours != null) "reader: sending our card (${ours.vcard.size} B)" else "reader: sending Receive Only")
             val theirs = c.exchange(ours)
             val name = theirs?.let {
                 val saved = ReceivedCards.save(app, it)
                 AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B) as the reader")
+                received = saved.file
                 saved.name
             }
             if (theirs == null) AppLog.i("reader: the iPhone chose Receive Only")
+            if (name != null) {
+                val card = runCatching { VCard.read(theirs.vcard) }.getOrNull()
+                main.post { cover.setTheirs(name, card) }
+            }
             showResult(name, ours != null)
             link.postDelayed(finish, AFTER_PEER_CLOSE_MS)
             return true
@@ -366,9 +392,12 @@ object LinkController {
         false
     }
 
+    /** Our card as it goes out: only the numbers and emails picked in "Information to Share". */
+    /** Our card with only the numbers and emails the user chose on the cover. */
+    private fun shareCard(leftOut: Set<String>): OurCard? = MyCard.card.value?.let { ShareChoice.apply(it, leftOut) }?.toOurCard()
+
     private fun showResult(name: String?, sent: Boolean) = main.post {
-        cover.endAsk()
-        cover.setText(
+        cover.finish(
             when {
                 name != null && sent -> app.getString(R.string.cover_swapped, name)
                 name != null -> app.getString(R.string.cover_got, name)
@@ -377,6 +406,9 @@ object LinkController {
             },
         )
     }
+
+    /** The card the iPhone sent in this swap (its .vcf), handed to Contacts once the link closes. */
+    @Volatile private var received: java.io.File? = null
 
     private val finish = Runnable { close("exchange done") }
     private val ackCap = Runnable { close("exchange done (the iPhone didn't close within ${ACK_CAP_MS / 1000} s)") }
@@ -407,9 +439,13 @@ object LinkController {
         peer = null
         client = null
         clientNetwork = null
+        val toSave = received
+        received = null
         main.post {
             cover.hide()
             runCatching { QuickShare.close(app) }.onFailure { AppLog.e("couldn't bring the app back", it) }
+            // As on the iPhone, their card comes up ready to save (Contacts' "add contact" screen, over the app).
+            toSave?.let { runCatching { app.startActivity(ReceivedCards.openIntent(app, it)) }.onFailure { e -> AppLog.e("no Contacts app to save to", e) } }
             link.post { _state.value = State.IDLE }
         }
     }

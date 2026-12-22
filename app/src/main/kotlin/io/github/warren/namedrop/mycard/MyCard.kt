@@ -30,23 +30,32 @@ object MyCard {
         return VCard.read(bytes).takeIf { it.isComplete }
     }
 
+    /**
+     * [card] as it comes back from the file: what the app holds after a save is what a restart
+     * would load, so the card on screen, the share picker and what's sent can't drift apart.
+     */
+    fun stored(card: ContactCard): ContactCard = VCard.read(VCard.write(card))
+
     fun save(context: Context, card: ContactCard) {
+        val bytes = VCard.write(card)
         val f = file(context)
         val out = f.startWrite()
         try {
-            out.write(VCard.write(card))
+            out.write(bytes)
             f.finishWrite(out)
         } catch (e: Exception) {
             f.failWrite(out)
             throw e
         }
-        _card.value = card
+        _card.value = VCard.read(bytes)
     }
 }
 
 /** What we send: iOS drops a card that comes without a handle; a phone number is preferred. */
 fun ContactCard.toOurCard(): OurCard {
-    val handle = usablePhones.firstOrNull()?.let { AirDropHandlers.phoneHandle(VCard.phoneDigits(it.value)) }
-        ?: AirDropHandlers.emailHandle(usableEmails.first().value.trim())
+    val digits = usablePhones.map { VCard.phoneDigits(it.value) }
+    val handle = digits.firstOrNull { it.isNotEmpty() }?.let(AirDropHandlers::phoneHandle)
+        ?: usableEmails.firstOrNull()?.let { AirDropHandlers.emailHandle(it.value.trim()) }
+        ?: AirDropHandlers.phoneHandle(usablePhones.first().value.trim())
     return OurCard(fullName, handle, VCard.write(this))
 }

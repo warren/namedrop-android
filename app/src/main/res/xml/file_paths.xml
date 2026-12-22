@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only received cards are shared, read-only, with the Contacts app the user picks. -->
+<!-- Shared read-only with the app the user picks: received cards, and your card when you export it. -->
 <paths>
     <files-path name="cards" path="cards/" />
+    <files-path name="export" path="export/" />
 </paths>

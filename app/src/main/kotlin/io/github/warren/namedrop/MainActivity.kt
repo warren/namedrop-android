@@ -2,6 +2,7 @@ package io.github.warren.namedrop
 
 import android.content.ComponentName
 import android.content.Intent
+import androidx.core.net.toUri
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.nfc.NfcAdapter
@@ -22,10 +23,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.State
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import io.github.warren.namedrop.settings.SettingsIcon
@@ -43,14 +53,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.style.TextAlign
 import io.github.warren.namedrop.ui.Chevron
-import io.github.warren.namedrop.ui.LargeTitle
+import io.github.warren.namedrop.ui.BumpHeader
 import io.github.warren.namedrop.ui.Monogram
 import io.github.warren.namedrop.ui.PillButton
 import io.github.warren.namedrop.ui.Section
@@ -80,15 +93,20 @@ import io.github.warren.namedrop.ui.theme.NameDropTheme
 class MainActivity : ComponentActivity() {
 
     private companion object {
+        /** How long a screen takes to slide in or out, about as long as an iOS push. */
+        const val PUSH_MS = 380
         const val ACTION_DEBUG_OPEN_LINK = "io.github.warren.namedrop.DEBUG_OPEN_LINK"
         const val ACTION_DEBUG_QUIC = "io.github.warren.namedrop.DEBUG_QUIC"
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
         const val ACTION_DEBUG_SETUP = "io.github.warren.namedrop.DEBUG_SETUP"
         const val ACTION_DEBUG_READER = "io.github.warren.namedrop.DEBUG_READER"
         const val ACTION_DEBUG_TEST_CARD = "io.github.warren.namedrop.DEBUG_TEST_CARD"
+        const val ACTION_DEBUG_CROP = "io.github.warren.namedrop.DEBUG_CROP"
 
         private const val PREFS_UI = "ui"
         private const val KEY_DETAILS = "show_details"
+        private const val KEY_HIDE_RIPPLE = "hide_ripple"
+        private const val SOURCE_URL = "https://github.com/warren/namedrop-android"
     }
 
     private enum class NfcStatus { MISSING, OFF, READY }
@@ -100,14 +118,21 @@ class MainActivity : ComponentActivity() {
     private var canOverlay by mutableStateOf(false)
     private var linkGranted by mutableStateOf(false)
     private var previewStep by mutableStateOf<SetupStep?>(null) // debug builds: show one setup step
+    private var debugCrop by mutableStateOf<android.graphics.Bitmap?>(null) // debug builds: the crop screen on a test image
     private val uiPrefs by lazy { getSharedPreferences(PREFS_UI, MODE_PRIVATE) }
     /** Status rows and the log. Hidden by default; a switch in Settings shows them. */
     private var showDetails by mutableStateOf(false)
+    private var hideRipple by mutableStateOf(false)
     private var settingsOpen by mutableStateOf(false)
+    private var receivedOpen by mutableStateOf(false)
+
+    /** e.g. "0.1.0 (1)"; read once, not in the middle of a slide. */
+    private val version by lazy { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showDetails = uiPrefs.getBoolean(KEY_DETAILS, false)
+        hideRipple = uiPrefs.getBoolean(KEY_HIDE_RIPPLE, false)
         enableEdgeToEdge()
         adapter?.let { a -> poller = EcpPoller(this, a).also { it.onStatus = { s -> pollStatus = s } } }
         handleDebugIntent(intent)
@@ -146,24 +171,58 @@ class MainActivity : ComponentActivity() {
                     }
                     return@NameDropTheme
                 }
-                if (settingsOpen) {
-                    BackHandler { settingsOpen = false }
-                    SettingsScreen(
-                        showDetails = showDetails,
-                        onShowDetails = {
-                            showDetails = it
-                            uiPrefs.edit { putBoolean(KEY_DETAILS, it) }
-                        },
-                        onBack = { settingsOpen = false },
-                    )
-                    return@NameDropTheme
+                // iOS push navigation: a deeper screen slides in from the right over the one before, which
+                // stays built underneath (shifted left and dimmed), so going back costs no rebuild.
+                val ease = tween<Float>(PUSH_MS, easing = FastOutSlowInEasing)
+                val slide = tween<IntOffset>(PUSH_MS, easing = FastOutSlowInEasing)
+                val homeCover = animateFloatAsState(if (settingsOpen) 1f else 0f, ease, label = "home cover")
+                val settingsCover = animateFloatAsState(if (receivedOpen) 1f else 0f, ease, label = "settings cover")
+                Box(Modifier.fillMaxSize()) {
+                    Pushed(homeCover) {
+                        HomeScreen(
+                            nfcStatus = nfcStatus,
+                            pollStatus = pollStatus,
+                            onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
+                            // The ripple stops as Settings starts to slide over it: less to draw each frame.
+                            covered = settingsOpen,
+                        )
+                    }
+                    AnimatedVisibility(settingsOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
+                        BackHandler(enabled = !receivedOpen) { settingsOpen = false }
+                        Pushed(settingsCover) {
+                            SettingsScreen(
+                                hideRipple = hideRipple,
+                                onHideRipple = {
+                                    hideRipple = it
+                                    uiPrefs.edit { putBoolean(KEY_HIDE_RIPPLE, it) }
+                                },
+                                showDetails = showDetails,
+                                linkGranted = linkGranted,
+                                canOverlay = canOverlay,
+                                version = version,
+                                // Opens the browser; the app itself goes online for nothing but the AirDrop link.
+                                onOpenSource = { startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())) },
+                                onShowDetails = {
+                                    showDetails = it
+                                    uiPrefs.edit { putBoolean(KEY_DETAILS, it) }
+                                },
+                                onOpenReceived = { receivedOpen = true },
+                                onBack = { settingsOpen = false },
+                            )
+                        }
+                    }
+                    AnimatedVisibility(receivedOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
+                        BackHandler { receivedOpen = false }
+                        io.github.warren.namedrop.settings.ReceivedScreen(onOpen = ::openCard, onBack = { receivedOpen = false })
+                    }
                 }
-                HomeScreen(
-                    nfcStatus = nfcStatus,
-                    pollStatus = pollStatus,
-                    onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
-                    onOpenCard = ::openCard,
-                )
+                debugCrop?.let { bmp ->
+                    io.github.warren.namedrop.mycard.PhotoCropper(
+                        bmp,
+                        onChoose = { AppLog.i("debug: crop $it"); debugCrop = null },
+                        onCancel = { debugCrop = null },
+                    )
+                }
             }
         }
     }
@@ -187,6 +246,8 @@ class MainActivity : ComponentActivity() {
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
             ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
+            // The crop screen on a generated image, so it can be checked without anyone's photos.
+            ACTION_DEBUG_CROP -> debugCrop = io.github.warren.namedrop.mycard.TestCard.testBitmap()
             // --ez on true|false: keep the iPhone the card, so every bump tests our reader role
             // --ez on true|false: send our card with every contact field and a photo (field test)
             ACTION_DEBUG_TEST_CARD -> {
@@ -233,47 +294,56 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    /**
+     * A screen that a deeper one can cover: as [cover] goes 0 to 1 it slides a third of the way left
+     * and darkens. Both are read only while drawing, so the screen itself isn't rebuilt each frame.
+     */
+    @Composable
+    private fun Pushed(cover: State<Float>, content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = -size.width / 3 * cover.value }) {
+            content()
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.35f * cover.value) })
+        }
+    }
+
     @Composable
     private fun HomeScreen(
         nfcStatus: NfcStatus,
         pollStatus: String,
         onOpenNfcSettings: () -> Unit,
-        onOpenCard: (ReceivedCards.Saved) -> Unit,
+        /** Under Settings (or on its way there): the ripple stops, as nobody can see it. */
+        covered: Boolean,
     ) {
         LocalView.current.keepScreenOn = true // reader mode only runs while we're on screen
         val phase by NfcState.phase.collectAsState()
         val log by AppLog.lines.collectAsState()
         val link by LinkController.state.collectAsState()
-        val card by ReceivedCards.latest.collectAsState()
+        val tapping by NfcState.tapping.collectAsState()
 
+        // At least a screen tall, so the card can sit at the very bottom; scrolls when the editor is open.
+        BoxWithConstraints(Modifier.fillMaxSize().background(Ios.colors.groupedBackground)) {
+        val screen = maxHeight
         Column(
             Modifier
-                .fillMaxSize()
-                .background(Ios.colors.groupedBackground)
-                .systemBarsPadding()
                 .verticalScroll(rememberScrollState())
+                .heightIn(min = screen)
+                .navigationBarsPadding() // the header handles the status bar
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            LargeTitle(stringResource(R.string.title_on), after = {
-                Image(
-                    painterResource(R.drawable.android_head),
-                    contentDescription = stringResource(R.string.title_android),
-                    modifier = Modifier.height(30.dp).alignBy { it.measuredHeight }.offset(y = 2.dp),
-                )
-            }, trailing = {
+            BumpHeader(
+                stringResource(R.string.app_name),
+                hint = if (nfcStatus == NfcStatus.READY) stringResource(R.string.touch_iphone) else null,
+                // Still while a swap runs: from the tap until the link has closed.
+                animating = !tapping && link == LinkController.State.IDLE && !covered,
+                showRipple = !hideRipple,
+            ) {
                 IconButton(onClick = { settingsOpen = true }) {
                     CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) {
                         SettingsIcon(stringResource(R.string.settings))
                     }
                 }
-            })
-            // With no card yet, the form is open right away (no extra tap).
-            val hasCard = MyCard.card.collectAsState().value != null
-            MyCardSection(
-                onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") },
-                startTyping = !hasCard,
-            )
+            }
             when (nfcStatus) {
                 NfcStatus.MISSING -> Hint(stringResource(R.string.nfc_missing))
                 NfcStatus.OFF -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -290,16 +360,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 }
-                NfcStatus.READY -> Hint(stringResource(R.string.hold_near))
-            }
-            card?.let { c ->
-                Section(header = stringResource(R.string.received_title)) {
-                    SectionRow(onClick = { onOpenCard(c) }) {
-                        Monogram(c.name, 44.dp)
-                        Text(c.name, style = Ios.type.headline, color = Ios.colors.label, modifier = Modifier.weight(1f))
-                        Chevron()
-                    }
-                }
+                NfcStatus.READY -> Unit // the header says it
             }
             if (showDetails) {
                 Section(header = stringResource(R.string.details_title)) {
@@ -317,6 +378,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            Spacer(Modifier.weight(1f))
+            // With no card yet, the form is open right away (no extra tap).
+            val hasCard = MyCard.card.collectAsState().value != null
+            MyCardSection(
+                onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") },
+                startTyping = !hasCard,
+            )
+        }
         }
     }
 
@@ -341,13 +410,9 @@ class MainActivity : ComponentActivity() {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", LinkAccess.command(this)))
     }
 
-    /** Hands the card to the Contacts app (or whatever handles vCards) to view and save. */
-    private fun openCard(card: ReceivedCards.Saved) {
-        val uri = FileProvider.getUriForFile(this, "$packageName.cards", card.file)
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "text/x-vcard")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { startActivity(view) }.onFailure { AppLog.e("no app to open the card", it) }
+    /** Hands a received card to Contacts to save, as after a swap. */
+    private fun openCard(file: java.io.File) {
+        runCatching { startActivity(ReceivedCards.openIntent(this, file)) }.onFailure { AppLog.e("no app to open the card", it) }
     }
 
 
