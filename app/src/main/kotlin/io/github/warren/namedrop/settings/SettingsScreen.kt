@@ -44,6 +44,8 @@ import io.github.warren.namedrop.R
 fun SettingsScreen(
     hideRipple: Boolean,
     onHideRipple: (Boolean) -> Unit,
+    vibrate: Boolean,
+    onVibrate: (Boolean) -> Unit,
     showDetails: Boolean,
     onShowDetails: (Boolean) -> Unit,
     /** The two one-time setup steps, checked each time the app comes to the front. */
@@ -68,9 +70,13 @@ fun SettingsScreen(
             }
         }
         Section {
-            SectionRow {
+            SectionRow(divider = true) {
                 Text(stringResource(R.string.settings_hide_ripple), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
                 IosSwitch(checked = hideRipple, onCheckedChange = onHideRipple)
+            }
+            SectionRow {
+                Text(stringResource(R.string.settings_vibrate), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+                IosSwitch(checked = vibrate, onCheckedChange = onVibrate)
             }
         }
         Section(header = stringResource(R.string.settings_setup)) {

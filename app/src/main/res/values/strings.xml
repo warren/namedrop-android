@@ -11,6 +11,7 @@
     <string name="settings">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_hide_ripple">Hide ripple animation</string>
+    <string name="settings_vibrate">Vibrate on contact</string>
     <string name="settings_details">Show debug logs</string>
     <string name="settings_setup">Setup</string>
     <string name="settings_link">Link access</string>

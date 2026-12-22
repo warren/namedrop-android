@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 import io.github.warren.namedrop.nfc.EcpPoller
 import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.nfc.SnapCardService
+import io.github.warren.namedrop.nfc.TouchHaptic
 import io.github.warren.namedrop.snap.SnapCard
 import io.github.warren.namedrop.ui.theme.NameDropTheme
 
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_DEBUG_OPEN_LINK = "io.github.warren.namedrop.DEBUG_OPEN_LINK"
         const val ACTION_DEBUG_QUIC = "io.github.warren.namedrop.DEBUG_QUIC"
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
+        const val ACTION_DEBUG_HAPTIC = "io.github.warren.namedrop.DEBUG_HAPTIC"
         const val ACTION_DEBUG_SETUP = "io.github.warren.namedrop.DEBUG_SETUP"
         const val ACTION_DEBUG_READER = "io.github.warren.namedrop.DEBUG_READER"
         const val ACTION_DEBUG_TEST_CARD = "io.github.warren.namedrop.DEBUG_TEST_CARD"
@@ -123,6 +125,7 @@ class MainActivity : ComponentActivity() {
     /** Status rows and the log. Hidden by default; a switch in Settings shows them. */
     private var showDetails by mutableStateOf(false)
     private var hideRipple by mutableStateOf(false)
+    private var vibrate by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var receivedOpen by mutableStateOf(false)
 
@@ -133,6 +136,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         showDetails = uiPrefs.getBoolean(KEY_DETAILS, false)
         hideRipple = uiPrefs.getBoolean(KEY_HIDE_RIPPLE, false)
+        vibrate = TouchHaptic.isOn(this)
         enableEdgeToEdge()
         adapter?.let { a -> poller = EcpPoller(this, a).also { it.onStatus = { s -> pollStatus = s } } }
         handleDebugIntent(intent)
@@ -196,6 +200,12 @@ class MainActivity : ComponentActivity() {
                                     hideRipple = it
                                     uiPrefs.edit { putBoolean(KEY_HIDE_RIPPLE, it) }
                                 },
+                                vibrate = vibrate,
+                                onVibrate = {
+                                    vibrate = it
+                                    TouchHaptic.setOn(this@MainActivity, it)
+                                    if (it) TouchHaptic.play(this@MainActivity) // what it feels like
+                                },
                                 showDetails = showDetails,
                                 linkGranted = linkGranted,
                                 canOverlay = canOverlay,
@@ -246,6 +256,7 @@ class MainActivity : ComponentActivity() {
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
             ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
+            ACTION_DEBUG_HAPTIC -> android.os.Handler(mainLooper).postDelayed({ TouchHaptic.play(this) }, 4_000) // background it meanwhile
             // The crop screen on a generated image, so it can be checked without anyone's photos.
             ACTION_DEBUG_CROP -> debugCrop = io.github.warren.namedrop.mycard.TestCard.testBitmap()
             // --ez on true|false: keep the iPhone the card, so every bump tests our reader role

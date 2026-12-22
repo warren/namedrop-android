@@ -1,12 +1,10 @@
 package io.github.warren.namedrop.nfc
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.os.Looper
 import io.github.warren.namedrop.AppLog
-import io.github.warren.namedrop.quietly
 import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.snap.SnapCard
@@ -17,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executors
 
 /** Process-wide NFC state: the SNAP card, shared by the HCE service and the poller. */
+@SuppressLint("StaticFieldLeak") // holds only the application context, which lives as long as the process
 object NfcState {
     /** Card role: open the link this long after the redirect if the iPhone never resumes. */
     private const val KICK_FALLBACK_MS = 2_500L
@@ -39,10 +38,10 @@ object NfcState {
     val tapping: StateFlow<Boolean> = _tapping.asStateFlow()
     private val endTap = Runnable { _tapping.value = false }
 
-    private var vibrator: Vibrator? = null
+    private lateinit var app: Context
 
     fun init(context: Context, identity: Identity) {
-        vibrator = context.getSystemService(Vibrator::class.java)
+        app = context.applicationContext
         card = SnapCard(identity, Executors.newSingleThreadExecutor()) { event ->
             // Called inside processCommandApdu: defer logging until the response has gone out.
             main.post { onEvent(event) }
@@ -56,7 +55,7 @@ object NfcState {
         AppLog.i(describe(event))
         if (event is SnapEvent.Selected && !event.resuming) {
             // A light tick as an iPhone first touches us, once per touch (repeat selects keep the hold going).
-            if (!_tapping.value) quietly { vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)) }
+            if (!_tapping.value) TouchHaptic.play(app)
             _tapping.value = true
             main.removeCallbacks(endTap)
             main.postDelayed(endTap, TAP_HOLD_MS)

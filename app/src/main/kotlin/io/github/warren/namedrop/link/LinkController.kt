@@ -54,7 +54,11 @@ object LinkController {
     /** How long /Exchange waits for Share / Receive Only (the iPhone waits for the response). */
     private const val CONSENT_WAIT_MS = 55_000L
     /** After our /Exchange response: wait for the iPhone to close QUIC (it has acked by then), capped. */
-    private const val ACK_CAP_MS = 5_000L
+    /**
+     * After our /Exchange reply: the iPhone acks it (69-495 ms seen) but never closes, so close after
+     * this long. Short, so Contacts comes up with their card while the swap still feels immediate.
+     */
+    private const val ACK_CAP_MS = 1_200L
     private const val AFTER_PEER_CLOSE_MS = 1_500L
     private const val ANNOUNCE_EVERY_MS = 2_000L
     private const val NO_LINK_HINT_MS = 8_000L
@@ -241,6 +245,7 @@ object LinkController {
             link.postDelayed({
                 main.post { cover.setTheirs("Christie", ContactCard(firstName = "Christie", phones = listOf(ContactCard.Labeled(ContactCard.Label.MOBILE, "(415) 555-0123")))) }
                 showResult("Christie", share)
+                link.postDelayed({ main.post { cover.hide() } }, ACK_CAP_MS)
             }, 1_000)
         }
         link.postDelayed({ main.post { cover.hide() } }, 20_000)

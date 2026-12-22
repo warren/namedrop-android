@@ -330,6 +330,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
+                        // Their card is here and Contacts is about to open with it: nothing left to press.
+                        finished && theirs != null -> Unit
                         asking || chosen -> Buttons(merged = chosen)
                         else -> Text(
                             stringResource(android.R.string.cancel),
