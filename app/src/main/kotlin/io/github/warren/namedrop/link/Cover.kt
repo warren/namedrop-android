@@ -286,7 +286,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 if (asking) {
                     Text(
                         stringResource(R.string.cover_title),
-                        style = Ios.type.headline,
+                        style = Ios.type.headline.copy(fontSize = 20.sp),
                         color = Ios.colors.label,
                         modifier = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f),
                     )
@@ -328,7 +328,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     Card(
                         other.name,
                         other.card?.photo,
-                        { other.card?.let { SharedLine(it, enabled = false) {} } },
+                        { other.card?.let { SharedLine(it, enabled = false, summary = false) {} } },
                         Modifier.graphicsLayer {
                             translationY = -travel * (1f - arrive.value)
                             alpha = arrive.value
@@ -398,9 +398,11 @@ private fun BigName(name: String) {
 
 /** The first number or email that will go, "+2" when more will, and the circled arrow that picks them. */
 @Composable
-private fun SharedLine(card: ContactCard, enabled: Boolean, onClick: () -> Unit) {
+private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = true, onClick: () -> Unit) {
     val values = ShareChoice.items(card).sortedByDescending { it.isHandle }
     val first = values.firstOrNull()?.let(::shownValue) ?: return
+    // Ours says what kinds go ("Phone & Email"), as the iPhone does; theirs shows their number.
+    val kinds = ShareChoice.kinds(values).map { kindName(it) }
     val lineStyle = Ios.type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)
     Row(
         Modifier.clip(RoundedCornerShape(50))
@@ -409,8 +411,12 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(first, style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = lineStyle, color = Ios.colors.tertiaryLabel)
+        if (summary) {
+            Text(ShareChoice.joinNames(kinds), style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(first, style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = lineStyle, color = Ios.colors.tertiaryLabel)
+        }
         if (enabled) CircledChevron()
     }
 }
@@ -538,6 +544,21 @@ private fun itemLabel(item: ShareChoice.Item): String = when (item.kind) {
     ShareChoice.Kind.NOTE -> stringResource(R.string.share_notes)
     ShareChoice.Kind.SOCIAL -> SocialService.title(item.service.orEmpty())
 }
+
+/** A kind as the summary line names it: "Phone", "Email", … */
+@Composable
+private fun kindName(kind: ShareChoice.Kind): String = stringResource(
+    when (kind) {
+        ShareChoice.Kind.PHONE -> R.string.kind_phone
+        ShareChoice.Kind.EMAIL -> R.string.kind_email
+        ShareChoice.Kind.URL -> R.string.kind_url
+        ShareChoice.Kind.ADDRESS -> R.string.kind_address
+        ShareChoice.Kind.SOCIAL -> R.string.kind_social
+        ShareChoice.Kind.BIRTHDAY -> R.string.kind_birthday
+        ShareChoice.Kind.WORK -> R.string.kind_company
+        ShareChoice.Kind.NOTE -> R.string.kind_notes
+    },
+)
 
 /** An item's value as the editor shows it: numbers formatted, dates written out. */
 private fun shownValue(item: ShareChoice.Item): String = when (item.kind) {

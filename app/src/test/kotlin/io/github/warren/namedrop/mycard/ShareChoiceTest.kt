@@ -156,4 +156,25 @@ class StoredCardTest {
         assertEquals((c.phones + c.emails).map { it.value }, shown.filter { v -> (c.phones + c.emails).any { it.value == v } })
         assertEquals(c.phones.size + c.emails.size, ShareChoice.items(c).count { it.isHandle })
     }
+
+    @Test
+    fun summaryNamesEachKindOnceInOrder() {
+        val c = ContactCard(
+            firstName = "A",
+            emails = listOf(Labeled(Label.HOME, "a@b.c")),
+            phones = listOf(Labeled(Label.MOBILE, "1"), Labeled(Label.WORK, "2")),
+        )
+        assertEquals(listOf(Kind.PHONE, Kind.EMAIL), ShareChoice.kinds(ShareChoice.items(c)))
+        // Left out: the email goes, so does the line's mention of it.
+        val phoneOnly = ShareChoice.apply(c, setOf(ShareChoice.items(c).first { it.kind == Kind.EMAIL }.key))
+        assertEquals(listOf(Kind.PHONE), ShareChoice.kinds(ShareChoice.items(phoneOnly)))
+    }
+
+    @Test
+    fun namesJoinAsTheIphoneWritesThem() {
+        assertEquals("", ShareChoice.joinNames(emptyList()))
+        assertEquals("Phone", ShareChoice.joinNames(listOf("Phone")))
+        assertEquals("Phone & Email", ShareChoice.joinNames(listOf("Phone", "Email")))
+        assertEquals("Phone, Email & Address", ShareChoice.joinNames(listOf("Phone", "Email", "Address")))
+    }
 }

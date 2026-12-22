@@ -120,4 +120,12 @@
     <string name="share_birthday">birthday</string>
     <string name="share_job">company</string>
     <string name="share_notes">notes</string>
+    <string name="kind_phone">Phone</string>
+    <string name="kind_email">Email</string>
+    <string name="kind_url">URL</string>
+    <string name="kind_address">Address</string>
+    <string name="kind_social">Social Profile</string>
+    <string name="kind_birthday">Birthday</string>
+    <string name="kind_company">Company</string>
+    <string name="kind_notes">Notes</string>
 </resources>

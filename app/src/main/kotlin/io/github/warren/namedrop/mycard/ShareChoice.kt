@@ -16,6 +16,16 @@ object ShareChoice {
 
     enum class Kind { PHONE, EMAIL, URL, ADDRESS, SOCIAL, BIRTHDAY, WORK, NOTE }
 
+    /** The kinds that will go, once each, in [Kind] order: the cover's "Phone & Email" line. */
+    fun kinds(items: List<Item>): List<Kind> = items.map { it.kind }.distinct().sorted()
+
+    /** "Phone", "Phone & Email", "Phone, Email & Address", as the iPhone writes it. */
+    fun joinNames(names: List<String>): String = when (names.size) {
+        0 -> ""
+        1 -> names[0]
+        else -> names.dropLast(1).joinToString(", ") + " & " + names.last()
+    }
+
     /**
      * One thing the picker lists. [key] identifies it across swaps; [label] is its entry label, if
      * any ("mobile", "home"); [service] a social profile's service; [value] what's shown.
