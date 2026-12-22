@@ -16,10 +16,14 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.animation.fadeIn
@@ -68,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -256,11 +261,11 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     private fun Screen(scrim: Float) {
         val me by MyCard.card.collectAsState()
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = scrim))) {
-            Column(
-                Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.weight(1f))
+            // Placed by share of the screen, as measured on an iPhone: title at 10.5 %, photo (60 % of
+            // the width) from 22 %, the name well below it, the buttons ending 8 % above the bottom.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val h = maxHeight
+                val w = maxWidth
                 val other = theirs.takeIf { !asking }
                 val card = me
                 // As on the iPhone: our card flies up and blurs away, then theirs flies down into its place.
@@ -273,56 +278,67 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 }
                 val travel = LocalWindowInfo.current.containerSize.height * 0.75f
                 if (asking) {
-                    Text(stringResource(R.string.cover_title), style = Ios.type.headline, color = Ios.colors.label)
-                    Spacer(Modifier.height(28.dp))
-                }
-                Box(contentAlignment = Alignment.Center) {
-                    // Both stay laid out (one invisible), so nothing below them jumps mid-swap.
-                    if (card != null) {
-                        Column(
-                            Modifier.graphicsLayer {
-                                translationY = -travel * leave.value
-                                alpha = 1f - leave.value
-                                val r = 40.dp.toPx() * leave.value
-                                renderEffect = if (r > 0f) BlurEffect(r, r) else null
-                            },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Person(card.fullName, card.photo)
-                            Spacer(Modifier.height(6.dp))
-                            SharedLine(ShareChoice.apply(card, leftOut), enabled = asking) { picking = true }
-                        }
-                    }
-                    if (other != null) {
-                        Column(
-                            Modifier.graphicsLayer {
-                                translationY = -travel * (1f - arrive.value)
-                                alpha = arrive.value
-                            },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Person(other.name, other.card?.photo)
-                            other.card?.let { c ->
-                                Spacer(Modifier.height(6.dp))
-                                SharedLine(c, enabled = false) {}
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                if (status.isNotBlank()) {
-                    Text(status, style = Ios.type.subheadline, color = Ios.colors.secondaryLabel, textAlign = TextAlign.Center)
-                }
-                Spacer(Modifier.weight(1f))
-                when {
-                    asking || chosen -> Buttons(merged = chosen)
-                    else -> Text(
-                        stringResource(android.R.string.cancel),
-                        style = Ios.type.body,
+                    Text(
+                        stringResource(R.string.cover_title),
+                        style = Ios.type.headline,
                         color = Ios.colors.label,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { close(cancelled = !finished) }
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f),
                     )
+                }
+                @Composable
+                fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier) = Column(
+                    layer.fillMaxWidth().padding(top = h * 0.22f).padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Avatar(name, photo, w * 0.6f)
+                    Spacer(Modifier.height(h * 0.10f))
+                    BigName(name)
+                    Spacer(Modifier.height(h * 0.04f))
+                    line()
+                    if (status.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(status, style = Ios.type.subheadline, color = Ios.colors.secondaryLabel, textAlign = TextAlign.Center)
+                    }
+                }
+                // Both stay laid out (one invisible), so nothing jumps mid-swap.
+                if (card != null) {
+                    Card(
+                        card.fullName,
+                        card.photo,
+                        { SharedLine(ShareChoice.apply(card, leftOut), enabled = asking) { picking = true } },
+                        Modifier.graphicsLayer {
+                            translationY = -travel * leave.value
+                            alpha = 1f - leave.value
+                            val r = 40.dp.toPx() * leave.value
+                            renderEffect = if (r > 0f) BlurEffect(r, r) else null
+                        },
+                    )
+                }
+                if (other != null) {
+                    Card(
+                        other.name,
+                        other.card?.photo,
+                        { other.card?.let { SharedLine(it, enabled = false) {} } },
+                        Modifier.graphicsLayer {
+                            translationY = -travel * (1f - arrive.value)
+                            alpha = arrive.value
+                        },
+                    )
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = h * 0.08f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        asking || chosen -> Buttons(merged = chosen)
+                        else -> Text(
+                            stringResource(android.R.string.cancel),
+                            style = Ios.type.body,
+                            color = Ios.colors.label,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { close(cancelled = !finished) }
+                                .padding(horizontal = 24.dp, vertical = 14.dp),
+                        )
+                    }
                 }
             }
             // The panel's own dimming; tapping it closes the panel.
@@ -351,18 +367,20 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     }
 }
 
-/** A big photo (or initials) and the name under it, as on the iPhone. */
+/** The name as the iPhone shows it: very large and bold, on up to two lines, smaller only if it won't fit. */
 @Composable
-private fun Person(name: String, photo: ByteArray?) {
-    Avatar(name, photo, 200.dp)
-    Spacer(Modifier.height(16.dp))
-    Text(
+private fun BigName(name: String) {
+    BasicText(
         name,
-        style = Ios.type.largeTitle.copy(fontSize = 30.sp, fontWeight = FontWeight.Bold),
-        color = Ios.colors.label,
-        textAlign = TextAlign.Center,
+        style = Ios.type.largeTitle.copy(
+            fontWeight = FontWeight.Bold,
+            color = Ios.colors.label,
+            textAlign = TextAlign.Center,
+            lineHeight = 1.05.em,
+        ),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = 64.sp, stepSize = 2.sp),
     )
 }
 
@@ -371,6 +389,7 @@ private fun Person(name: String, photo: ByteArray?) {
 private fun SharedLine(card: ContactCard, enabled: Boolean, onClick: () -> Unit) {
     val values = ShareChoice.items(card).sortedByDescending { it.isHandle }
     val first = values.firstOrNull()?.let(::shownValue) ?: return
+    val lineStyle = Ios.type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)
     Row(
         Modifier.clip(RoundedCornerShape(50))
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
@@ -378,8 +397,8 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(first, style = Ios.type.body, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = Ios.type.body, color = Ios.colors.tertiaryLabel)
+        Text(first, style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = lineStyle, color = Ios.colors.tertiaryLabel)
         if (enabled) CircledChevron()
     }
 }
@@ -387,13 +406,14 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, onClick: () -> Unit)
 @Composable
 private fun CircledChevron() {
     val c = Ios.colors.secondaryLabel
-    Canvas(Modifier.size(20.dp)) {
-        val w = 1.4.dp.toPx()
-        drawCircle(c, radius = size.minDimension / 2 - w / 2, style = Stroke(w))
-        val x = size.width * 0.44f
-        val h = size.height * 0.18f
-        drawLine(c, Offset(x, center.y - h), Offset(x + h, center.y), w, StrokeCap.Round)
-        drawLine(c, Offset(x + h, center.y), Offset(x, center.y + h), w, StrokeCap.Round)
+    // A filled disc with the chevron cut out of it, as on the iPhone.
+    Canvas(Modifier.size(18.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        val w = 1.8.dp.toPx()
+        drawCircle(c)
+        val x = size.width * 0.42f
+        val h = size.height * 0.2f
+        drawLine(Color.Black, Offset(x, center.y - h), Offset(x + h, center.y), w, StrokeCap.Round, blendMode = BlendMode.Clear)
+        drawLine(Color.Black, Offset(x + h, center.y), Offset(x, center.y + h), w, StrokeCap.Round, blendMode = BlendMode.Clear)
     }
 }
 
@@ -404,7 +424,7 @@ private fun WhitePill(text: String, modifier: Modifier = Modifier, onClick: () -
         modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Color.White).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Ios.type.headline, color = Color.Black)
+        Text(text, style = Ios.type.body.copy(fontWeight = FontWeight.Medium), color = Color.Black)
     }
 }
 
