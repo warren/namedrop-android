@@ -123,6 +123,11 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     private var finished by mutableStateOf(false)
     /** Share or Receive Only was pressed: the two buttons have become one Cancel. */
     private var chosen by mutableStateOf(false)
+    /** Both sides chose Receive Only: "Sharing cancelled" and Done, until the user closes it. */
+    private var nobodyShared by mutableStateOf(false)
+
+    /** True while the "Sharing cancelled" screen waits for Done: the link closing leaves it up. */
+    val staysOpen get() = root != null && nobodyShared
     private var picking by mutableStateOf(false)
     private var leftOutState by mutableStateOf(emptySet<String>())
     private var leftOut: Set<String>
@@ -149,6 +154,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         asking = false
         finished = false
         chosen = false
+        nobodyShared = false
         picking = false
         pickedHere = false
         leftOut = ShareChoice.leftOut(context)
@@ -223,11 +229,12 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         picking = false
     }
 
-    /** The swap is over: [text] says how it went; Cancel now just closes the screen. */
-    fun finish(text: String) {
+    /** The swap is over; the bottom button now just closes the screen (Done if [nobodyShared]). */
+    fun finish(nobodyShared: Boolean) {
         endAsk()
-        status = text
+        status = ""
         finished = true
+        this.nobodyShared = nobodyShared
     }
 
     fun hide() {
@@ -246,7 +253,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     @Composable
     private fun Buttons(merged: Boolean) {
         val p by animateFloatAsState(if (merged) 1f else 0f, tween(380, easing = FastOutSlowInEasing), label = "merge")
-        val cancel = stringResource(android.R.string.cancel)
+        val cancel = stringResource(if (nobodyShared) R.string.cover_done else android.R.string.cancel)
         BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
             val gap = 12.dp
             val w = (maxWidth - gap) / 2
@@ -283,9 +290,9 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
                 }
                 val travel = LocalWindowInfo.current.containerSize.height * 0.75f
-                if (asking) {
+                if (asking || nobodyShared) {
                     Text(
-                        stringResource(R.string.cover_title),
+                        stringResource(if (nobodyShared) R.string.cover_cancelled else R.string.cover_title),
                         style = Ios.type.headline.copy(fontSize = 20.sp),
                         color = Ios.colors.label,
                         modifier = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f),

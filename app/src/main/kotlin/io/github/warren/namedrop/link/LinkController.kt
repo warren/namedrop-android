@@ -233,22 +233,28 @@ object LinkController {
         }
     }
 
-    /** Debug builds: shows the cover with the Share / Receive only prompt, no link. */
-    fun debugShowPrompt() = link.post {
+    /**
+     * Debug builds: shows the cover with the Share / Receive only prompt, no link, then plays out
+     * the rest as if the iPhone sent a card ([theyShare]) or chose Receive Only.
+     */
+    fun debugShowPrompt(theyShare: Boolean = true) = link.post {
         if (_state.value != State.IDLE) return@post
         asked = false
         choice = CompletableFuture()
+        val giveUp = Runnable { main.post { cover.hide() } } // nobody answered
         main.post { cover.show(app.getString(R.string.cover_connecting)) }
         link.postDelayed(::askUser, 2_000) // "Connecting…" first, as in a real swap
-        // Plays out the rest as if the iPhone sent a card, so the result screen can be checked too.
         choice.thenAccept { share ->
+            link.removeCallbacks(giveUp)
             link.postDelayed({
-                main.post { cover.setTheirs("Christie", ContactCard(firstName = "Christie", phones = listOf(ContactCard.Labeled(ContactCard.Label.MOBILE, "(415) 555-0123")))) }
-                showResult()
-                link.postDelayed({ main.post { cover.hide() } }, ACK_CAP_MS)
+                if (theyShare) {
+                    main.post { cover.setTheirs("Christie", ContactCard(firstName = "Christie", phones = listOf(ContactCard.Labeled(ContactCard.Label.MOBILE, "(415) 555-0123")))) }
+                }
+                showResult(nobodyShared = !share && !theyShare)
+                link.postDelayed({ main.post { if (!cover.staysOpen) cover.hide() } }, ACK_CAP_MS)
             }, 1_000)
         }
-        link.postDelayed({ main.post { cover.hide() } }, 20_000)
+        link.postDelayed(giveUp, 20_000)
     }
 
     /** The iPhone connected: ask our user now, on the cover (PROTOCOL.md 5.3). Link thread. */
@@ -296,7 +302,7 @@ object LinkController {
         val ours = if (share) TestCard.apply(shareCard(sharing)) else null
         if (ours != null && theirCard != null) ShareChoice.rememberFor(app, theirCard, sharing)
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
-        showResult()
+        showResult(nobodyShared = name == null && ours == null)
         return AirDropHandlers.exchangeResponse(transferId, ours)
     }
 
@@ -376,7 +382,7 @@ object LinkController {
                 val card = runCatching { VCard.read(theirs.vcard) }.getOrNull()
                 main.post { cover.setTheirs(name, card) }
             }
-            showResult()
+            showResult(nobodyShared = name == null && ours == null)
             link.postDelayed(finish, AFTER_PEER_CLOSE_MS)
             return true
         } catch (e: Exception) {
@@ -400,8 +406,11 @@ object LinkController {
     /** Our card with only the numbers and emails the user chose on the cover. */
     private fun shareCard(leftOut: Set<String>): OurCard? = MyCard.card.value?.let { ShareChoice.apply(it, leftOut) }?.toOurCard()
 
-    /** No words: their card (or ours, if they chose Receive Only) says how it went. */
-    private fun showResult() = main.post { cover.finish("") }
+    /**
+     * No words: their card (or ours, if they chose Receive Only) says how it went. If both chose
+     * Receive Only, "Sharing cancelled" and Done, as on the iPhone; that stays up until Done.
+     */
+    private fun showResult(nobodyShared: Boolean) = main.post { cover.finish(nobodyShared) }
 
     /** The card the iPhone sent in this swap (its .vcf), handed to Contacts once the link closes. */
     @Volatile private var received: java.io.File? = null
@@ -438,7 +447,7 @@ object LinkController {
         val toSave = received
         received = null
         main.post {
-            cover.hide()
+            if (!cover.staysOpen) cover.hide()
             runCatching { QuickShare.close(app) }.onFailure { AppLog.e("couldn't bring the app back", it) }
             // As on the iPhone, their card comes up ready to save (Contacts' "add contact" screen, over the app).
             toSave?.let { runCatching { app.startActivity(ReceivedCards.openIntent(app, it)) }.onFailure { e -> AppLog.e("no Contacts app to save to", e) } }

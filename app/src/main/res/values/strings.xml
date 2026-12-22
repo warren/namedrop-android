@@ -33,6 +33,8 @@
     <string name="cover_share">Share</string>
     <string name="cover_receive_only">Receive Only</string>
     <string name="cover_title">Share Your Contact</string>
+    <string name="cover_cancelled">Sharing Canceled</string>
+    <string name="cover_done">Done</string>
     <string name="cover_info_title">Information to Share</string>
     <string name="cover_save">Save</string>
     <string name="cover_more">+%1$d</string>

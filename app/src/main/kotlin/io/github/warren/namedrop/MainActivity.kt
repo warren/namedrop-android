@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                 AppLog.i("debug: opening the link without NFC")
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
-            ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt()
+            ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt(theyShare = !intent.getBooleanExtra("they_receive_only", false))
             ACTION_DEBUG_HAPTIC -> android.os.Handler(mainLooper).postDelayed({ TouchHaptic.play(this) }, 4_000) // background it meanwhile
             // The crop screen on a generated image, so it can be checked without anyone's photos.
             ACTION_DEBUG_CROP -> debugCrop = io.github.warren.namedrop.mycard.TestCard.testBitmap()
