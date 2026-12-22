@@ -195,10 +195,10 @@ class MainActivity : ComponentActivity() {
                         BackHandler(enabled = !receivedOpen) { settingsOpen = false }
                         Pushed(settingsCover) {
                             SettingsScreen(
-                                hideRipple = hideRipple,
-                                onHideRipple = {
-                                    hideRipple = it
-                                    uiPrefs.edit { putBoolean(KEY_HIDE_RIPPLE, it) }
+                                ripple = !hideRipple,
+                                onRipple = {
+                                    hideRipple = !it
+                                    uiPrefs.edit { putBoolean(KEY_HIDE_RIPPLE, !it) } // stored as "hide", as before
                                 },
                                 vibrate = vibrate,
                                 onVibrate = {

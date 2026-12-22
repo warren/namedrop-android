@@ -42,8 +42,8 @@ import io.github.warren.namedrop.R
 
 @Composable
 fun SettingsScreen(
-    hideRipple: Boolean,
-    onHideRipple: (Boolean) -> Unit,
+    ripple: Boolean,
+    onRipple: (Boolean) -> Unit,
     vibrate: Boolean,
     onVibrate: (Boolean) -> Unit,
     showDetails: Boolean,
@@ -65,14 +65,15 @@ fun SettingsScreen(
         LargeTitle(stringResource(R.string.settings), leading = { BackButton(stringResource(R.string.app_name), onBack) })
         Section {
             SectionRow(onClick = onOpenReceived) {
+                HistoryIcon(Modifier.padding(end = 12.dp))
                 Text(stringResource(R.string.received_title), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
                 Chevron()
             }
         }
-        Section {
+        Section(header = stringResource(R.string.settings_effects)) {
             SectionRow(divider = true) {
-                Text(stringResource(R.string.settings_hide_ripple), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
-                IosSwitch(checked = hideRipple, onCheckedChange = onHideRipple)
+                Text(stringResource(R.string.settings_ripple), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+                IosSwitch(checked = ripple, onCheckedChange = onRipple)
             }
             SectionRow {
                 Text(stringResource(R.string.settings_vibrate), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
@@ -139,6 +140,41 @@ fun SettingsIcon(description: String) {
         }
         drawCircle(color, radius = r * 0.66f, center = c)
         drawCircle(Color.Black, radius = r * 0.28f, center = c, blendMode = BlendMode.Clear) // the hole
+    }
+}
+
+/** A quiet history glyph for the row: a clock with a backward arrow round it, in grey, no tile. */
+@Composable
+private fun HistoryIcon(modifier: Modifier = Modifier) {
+    val ink = Ios.colors.secondaryLabel
+    Canvas(modifier.size(24.dp)) {
+        val c = center
+        val r = size.minDimension * 0.36f
+        val w = size.minDimension * 0.075f
+        // The ring, open at nine o'clock; angles run clockwise from three o'clock.
+        drawArc(
+            ink, startAngle = 215f, sweepAngle = 300f, useCenter = false,
+            topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = StrokeCap.Round),
+        )
+        // Arrowhead at the upper-left end, pointing back (anticlockwise), as in a history symbol.
+        val a = Math.toRadians(215.0)
+        val p = Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat())
+        val dir = Offset(kotlin.math.sin(a).toFloat(), -kotlin.math.cos(a).toFloat())
+        val n = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+        val h = w * 2.1f
+        drawPath(
+            androidx.compose.ui.graphics.Path().apply {
+                moveTo(p.x + dir.x * h, p.y + dir.y * h)
+                lineTo(p.x + n.x * h, p.y + n.y * h)
+                lineTo(p.x - n.x * h, p.y - n.y * h)
+                close()
+            },
+            ink,
+        )
+        // Hands: twelve and about four o'clock.
+        drawLine(ink, c, Offset(c.x, c.y - r * 0.58f), w, StrokeCap.Round)
+        drawLine(ink, c, Offset(c.x + r * 0.42f, c.y + r * 0.26f), w, StrokeCap.Round)
     }
 }
 
