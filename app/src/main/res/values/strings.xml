@@ -30,10 +30,6 @@
     <string name="details_title">Details</string>
     <string name="cover_connecting">Connecting to the iPhone…</string>
     <string name="cover_linked">Waiting for the iPhone…</string>
-    <string name="cover_got">Got %1$s\'s card</string>
-    <string name="cover_swapped">Swapped cards with %1$s</string>
-    <string name="cover_sent">Card sent</string>
-    <string name="cover_done">Done</string>
     <string name="cover_share">Share</string>
     <string name="cover_receive_only">Receive Only</string>
     <string name="cover_title">Share Your Contact</string>

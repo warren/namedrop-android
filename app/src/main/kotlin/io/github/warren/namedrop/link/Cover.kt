@@ -10,6 +10,12 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -204,7 +210,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
 
     /** Shows Receive Only / Share; each handler runs once, then the buttons go. */
     fun ask(share: () -> Unit, receiveOnly: () -> Unit) {
-        status = "" // the title and buttons say it all; "Got X's card" may follow
+        status = "" // the title and buttons say it all
         onShare = { chosen = true; endAsk(); share() }
         onReceiveOnly = { chosen = true; endAsk(); receiveOnly() }
         asking = true
@@ -297,7 +303,11 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     line()
                     if (status.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
-                        Text(status, style = Ios.type.subheadline, color = Ios.colors.secondaryLabel, textAlign = TextAlign.Center)
+                        // Only "Connecting…" / "Waiting…" get here, so always with a spinner.
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Spinner(Ios.colors.secondaryLabel)
+                            Text(status, style = Ios.type.subheadline, color = Ios.colors.secondaryLabel, textAlign = TextAlign.Center)
+                        }
                     }
                 }
                 // Both stay laid out (one invisible), so nothing jumps mid-swap.
@@ -404,6 +414,32 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, onClick: () -> Unit)
         if (enabled) CircledChevron()
     }
 }
+
+/** iOS's activity indicator: eight rounded spokes, the bright one stepping round once a second. */
+@Composable
+private fun Spinner(color: Color, size: Dp = 18.dp) {
+    val turn by rememberInfiniteTransition(label = "spinner")
+        .animateFloat(0f, SPOKES.toFloat(), infiniteRepeatable(tween(1_000, easing = LinearEasing)), label = "step")
+    Canvas(Modifier.size(size)) {
+        val lead = turn.toInt() % SPOKES // whole steps, not a smooth spin, as on the iPhone
+        val r = this.size.minDimension / 2
+        val w = r * 0.22f
+        for (i in 0 until SPOKES) {
+            val behind = (lead - i + SPOKES) % SPOKES
+            rotate(i * 360f / SPOKES) {
+                drawLine(
+                    color.copy(alpha = color.alpha * (1f - behind * 0.11f)),
+                    Offset(center.x, center.y - r * 0.5f),
+                    Offset(center.x, center.y - r + w / 2),
+                    w,
+                    StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+private const val SPOKES = 8
 
 @Composable
 private fun CircledChevron() {

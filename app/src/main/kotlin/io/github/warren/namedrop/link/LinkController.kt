@@ -239,12 +239,12 @@ object LinkController {
         asked = false
         choice = CompletableFuture()
         main.post { cover.show(app.getString(R.string.cover_connecting)) }
-        askUser()
+        link.postDelayed(::askUser, 2_000) // "Connecting…" first, as in a real swap
         // Plays out the rest as if the iPhone sent a card, so the result screen can be checked too.
         choice.thenAccept { share ->
             link.postDelayed({
                 main.post { cover.setTheirs("Christie", ContactCard(firstName = "Christie", phones = listOf(ContactCard.Labeled(ContactCard.Label.MOBILE, "(415) 555-0123")))) }
-                showResult("Christie", share)
+                showResult()
                 link.postDelayed({ main.post { cover.hide() } }, ACK_CAP_MS)
             }, 1_000)
         }
@@ -288,7 +288,6 @@ object LinkController {
             val before = theirCard?.let { ShareChoice.leftOutFor(app, it) }
             main.post {
                 cover.setTheirs(name, theirCard)
-                cover.setText(app.getString(R.string.cover_got, name))
                 before?.let(cover::suggest)
             }
         }
@@ -297,7 +296,7 @@ object LinkController {
         val ours = if (share) TestCard.apply(shareCard(sharing)) else null
         if (ours != null && theirCard != null) ShareChoice.rememberFor(app, theirCard, sharing)
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
-        showResult(name, ours != null)
+        showResult()
         return AirDropHandlers.exchangeResponse(transferId, ours)
     }
 
@@ -377,7 +376,7 @@ object LinkController {
                 val card = runCatching { VCard.read(theirs.vcard) }.getOrNull()
                 main.post { cover.setTheirs(name, card) }
             }
-            showResult(name, ours != null)
+            showResult()
             link.postDelayed(finish, AFTER_PEER_CLOSE_MS)
             return true
         } catch (e: Exception) {
@@ -401,16 +400,8 @@ object LinkController {
     /** Our card with only the numbers and emails the user chose on the cover. */
     private fun shareCard(leftOut: Set<String>): OurCard? = MyCard.card.value?.let { ShareChoice.apply(it, leftOut) }?.toOurCard()
 
-    private fun showResult(name: String?, sent: Boolean) = main.post {
-        cover.finish(
-            when {
-                name != null && sent -> app.getString(R.string.cover_swapped, name)
-                name != null -> app.getString(R.string.cover_got, name)
-                sent -> app.getString(R.string.cover_sent)
-                else -> app.getString(R.string.cover_done)
-            },
-        )
-    }
+    /** No words: their card (or ours, if they chose Receive Only) says how it went. */
+    private fun showResult() = main.post { cover.finish("") }
 
     /** The card the iPhone sent in this swap (its .vcf), handed to Contacts once the link closes. */
     @Volatile private var received: java.io.File? = null
