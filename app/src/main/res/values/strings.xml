@@ -41,6 +41,8 @@
     <string name="cover_more">+%1$d</string>
     <string name="mycard_title">Your contact card</string>
     <string name="mycard_export_card">Export contact card to…</string>
+    <string name="mycard_export_contacts">Export to Contacts</string>
+    <string name="mycard_export_other">Export to other app</string>
     <string name="mycard_edit_title">Edit contact card</string>
     <string name="settings_developer">Developer</string>
     <string name="mycard_type">Add your contact card</string>

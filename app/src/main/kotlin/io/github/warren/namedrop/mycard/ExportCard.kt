@@ -6,23 +6,30 @@ import androidx.core.content.FileProvider
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import java.io.File
 
-/**
- * "Export contact card to…": the card as a .vcf, handed to Android's share sheet, with the phone's
- * Contacts app offered too (it opens the card to save, as after a swap; it doesn't take shares).
- */
+/** "Export contact card to…": the card as a .vcf, to the phone's Contacts app or any other app. */
 object ExportCard {
-    fun share(context: Context, card: ContactCard) {
-        val dir = File(context.filesDir, "export").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() } // only the latest export is kept
-        val name = card.fullName.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(60).ifBlank { "Contact" }
-        val file = File(dir, "$name.vcf").apply { writeBytes(VCard.write(card)) }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.cards", file)
+    /** Whether the phone has a contacts app that opens a .vcf to save. */
+    fun canSaveToContacts(context: Context) = ReceivedCards.contactsIntent(context, File(context.filesDir, "export/x.vcf")) != null
+
+    /** Opens the card in Contacts' own preview to save, as after a swap. */
+    fun toContacts(context: Context, card: ContactCard) {
+        ReceivedCards.contactsIntent(context, write(context, card))?.let(context::startActivity)
+    }
+
+    /** Android's share sheet. */
+    fun toOtherApp(context: Context, card: ContactCard) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.cards", write(context, card))
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/x-vcard")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val chooser = Intent.createChooser(send, null)
-        ReceivedCards.contactsIntent(context, file)?.let { chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(it)) }
-        context.startActivity(chooser)
+        context.startActivity(Intent.createChooser(send, null))
+    }
+
+    private fun write(context: Context, card: ContactCard): File {
+        val dir = File(context.filesDir, "export").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // only the latest export is kept
+        val name = card.fullName.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(60).ifBlank { "Contact" }
+        return File(dir, "$name.vcf").apply { writeBytes(VCard.write(card)) }
     }
 }

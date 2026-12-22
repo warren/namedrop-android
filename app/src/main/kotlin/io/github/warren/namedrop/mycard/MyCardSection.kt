@@ -366,29 +366,39 @@ private val words = KeyboardOptions(capitalization = KeyboardCapitalization.Word
  * from the phone; its menu holds the two sources.
  */
 @Composable
-private fun ImportButton(imports: Imports, onExport: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    var buttonWidth by remember { mutableIntStateOf(0) }
+private fun ImportButton(imports: Imports, onExportToContacts: (() -> Unit)?, onExportToOther: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(0.5.dp).background(Ios.colors.separator))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        MenuPill(
+            stringResource(R.string.mycard_import_card),
+            stringResource(R.string.mycard_my_info) to imports.myInfo,
+            stringResource(R.string.mycard_import) to imports.contact,
+        )
+        MenuPill(
+            stringResource(R.string.mycard_export_card),
+            *listOfNotNull(
+                onExportToContacts?.let { stringResource(R.string.mycard_export_contacts) to it },
+                stringResource(R.string.mycard_export_other) to onExportToOther,
+            ).toTypedArray(),
+        )
+    }
+}
+
+/** A pill button that opens a menu of [items] centred over it. */
+@Composable
+private fun MenuPill(text: String, vararg items: Pair<String, () -> Unit>) {
+    var open by remember { mutableStateOf(false) }
+    var buttonWidth by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box {
-            PillButton(
-                stringResource(R.string.mycard_import_card), onClick = { open = true }, filled = false,
-                modifier = Modifier.onSizeChanged { buttonWidth = it.width },
-            )
+            PillButton(text, onClick = { open = true }, filled = false, modifier = Modifier.onSizeChanged { buttonWidth = it.width })
             // As wide as the button, so the menu sits centred over it rather than off to one side.
             DropdownMenu(
                 expanded = open, onDismissRequest = { open = false },
                 modifier = Modifier.width(with(LocalDensity.current) { buttonWidth.toDp() }),
             ) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.mycard_my_info)) }, onClick = { open = false; imports.myInfo() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.mycard_import)) }, onClick = { open = false; imports.contact() })
+                for ((title, action) in items) DropdownMenuItem(text = { Text(title) }, onClick = { open = false; action() })
             }
-        }
-        }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            PillButton(stringResource(R.string.mycard_export_card), onClick = onExport, filled = false)
         }
     }
 }
@@ -427,7 +437,12 @@ private fun CardEditor(state: CardEditorState, imports: Imports) {
         }
         // Act on the whole card, so they sit below the fields rather than among them.
         val context = LocalContext.current
-        ImportButton(imports) { ExportCard.share(context, state.build()) }
+        val toContacts = remember { ExportCard.canSaveToContacts(context) }
+        ImportButton(
+            imports,
+            onExportToContacts = if (toContacts) ({ ExportCard.toContacts(context, state.build()) }) else null,
+            onExportToOther = { ExportCard.toOtherApp(context, state.build()) },
+        )
     }
 }
 
