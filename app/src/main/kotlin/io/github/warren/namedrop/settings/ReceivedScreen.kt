@@ -102,7 +102,8 @@ fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {
             )
             return@Column
         }
-        Section {
+        // Under the list, seen once scrolled to the end: older cards are dropped past this many.
+        Section(Modifier.padding(bottom = 16.dp), footer = stringResource(R.string.received_max, ReceivedCards.KEEP)) {
             list.forEachIndexed { i, r ->
                 SectionRow(divider = i < list.lastIndex, onClick = { onOpen(r.file) }) {
                     Avatar(r.name, r.photo, 44.dp)

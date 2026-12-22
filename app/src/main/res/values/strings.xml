@@ -27,6 +27,7 @@
     <string name="received_save">Save</string>
     <string name="received_clear_all">Clear All</string>
     <string name="received_clear_title">Clear all received contacts?</string>
+    <string name="received_max" tools:ignore="PluralsCandidate">Max %1$d contacts</string> <!-- always ReceivedCards.KEEP (20) -->
     <string name="received_none">Cards you receive show up here.</string>
     <string name="details_title">Details</string>
     <string name="cover_connecting">Connecting to the iPhone…</string>

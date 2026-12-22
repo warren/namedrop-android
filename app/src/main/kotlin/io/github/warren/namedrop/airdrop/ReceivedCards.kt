@@ -13,6 +13,9 @@ import java.io.File
 object ReceivedCards {
     class Saved(val name: String, val file: File)
 
+    /** Only the newest this many cards are kept; older ones are deleted as new ones arrive. */
+    const val KEEP = 20
+
     private val _latest = MutableStateFlow<Saved?>(null)
     val latest: StateFlow<Saved?> = _latest.asStateFlow()
 
@@ -24,7 +27,13 @@ object ReceivedCards {
         val safe = name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(60)
         val file = File(dir(context), "${System.currentTimeMillis()}-$safe.vcf")
         file.writeBytes(card.vcard)
+        prune(dir(context))
         return Saved(name, file).also { _latest.value = it }
+    }
+
+    /** Deletes all but the newest [keep] cards in [dir]. */
+    fun prune(dir: File, keep: Int = KEEP) {
+        newestFirst(dir).drop(keep).forEach { it.delete() }
     }
 
     /**
@@ -58,6 +67,9 @@ object ReceivedCards {
     }
 
     /** Every card kept, newest first. */
-    fun all(context: Context): List<File> =
-        dir(context).listFiles { f -> f.name.endsWith(".vcf") }.orEmpty().sortedByDescending { it.lastModified() }
+    fun all(context: Context): List<File> = newestFirst(dir(context))
+
+    // File names start with the time received, so they break ties between equal modified times.
+    private fun newestFirst(dir: File): List<File> = dir.listFiles { f -> f.name.endsWith(".vcf") }.orEmpty()
+        .sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name.substringBefore('-').toLongOrNull() ?: 0L })
 }

@@ -1,6 +1,7 @@
 package io.github.warren.namedrop
 
 import android.app.Application
+import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.IdentityStore
 import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.mycard.MyCard
@@ -14,5 +15,7 @@ class NameDropApp : Application() {
         LinkController.init(this, identity)
         MyCard.load(this)
         NfcState.init(this, identity)
+        // Cards kept before the cap existed: trim to the newest few, off the main thread.
+        kotlin.concurrent.thread(name = "prune-cards") { ReceivedCards.prune(ReceivedCards.dir(this)) }
     }
 }
