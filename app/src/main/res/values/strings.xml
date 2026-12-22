@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">NameDrop</string>
     <string name="hce_description">NameDrop contact exchange</string>
     <string name="touch_iphone">Touch to iPhone</string>
@@ -34,11 +34,14 @@
     <string name="cover_share">Share</string>
     <string name="cover_receive_only">Receive Only</string>
     <string name="cover_title">Share Your Contact</string>
+    <string name="cover_waiting">Waiting…</string>
     <string name="cover_cancelled">Sharing Canceled</string>
     <string name="cover_done">Done</string>
     <string name="cover_info_title">Information to Share</string>
     <string name="cover_save">Save</string>
     <string name="cover_more">+%1$d</string>
+    <!-- Always 2 or more, and "more" doesn't change with the number. -->
+    <string name="cover_and_more" tools:ignore="PluralsCandidate">&amp; %1$d more</string>
     <string name="mycard_title">Your contact card</string>
     <string name="mycard_export_card">Export contact card to…</string>
     <string name="mycard_export_contacts">Export to Contacts</string>

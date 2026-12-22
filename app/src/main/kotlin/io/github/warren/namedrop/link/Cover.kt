@@ -290,13 +290,24 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
                 }
                 val travel = LocalWindowInfo.current.containerSize.height * 0.75f
-                if (asking || nobodyShared) {
-                    Text(
+                val titleStyle = Ios.type.headline.copy(fontSize = 20.sp)
+                val titleAt = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f)
+                when {
+                    asking || nobodyShared -> Text(
                         stringResource(if (nobodyShared) R.string.cover_cancelled else R.string.cover_title),
-                        style = Ios.type.headline.copy(fontSize = 20.sp),
+                        style = titleStyle,
                         color = Ios.colors.label,
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f),
+                        modifier = titleAt,
                     )
+                    // Our user has answered; the iPhone's user hasn't yet.
+                    chosen && !finished -> Row(
+                        titleAt,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Spinner(Ios.colors.label, 20.dp)
+                        Text(stringResource(R.string.cover_waiting), style = titleStyle, color = Ios.colors.label)
+                    }
                 }
                 @Composable
                 fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier) = Column(
@@ -419,7 +430,11 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = t
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (summary) {
-            Text(ShareChoice.joinNames(kinds), style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val andMore = stringResource(R.string.cover_and_more)
+            Text(
+                ShareChoice.joinNames(kinds) { andMore.format(it) },
+                style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         } else {
             Text(first, style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = lineStyle, color = Ios.colors.tertiaryLabel)

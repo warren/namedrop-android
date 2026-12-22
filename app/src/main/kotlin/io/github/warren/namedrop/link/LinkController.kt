@@ -252,7 +252,7 @@ object LinkController {
                 }
                 showResult(nobodyShared = !share && !theyShare)
                 link.postDelayed({ main.post { if (!cover.staysOpen) cover.hide() } }, ACK_CAP_MS)
-            }, 1_000)
+            }, 2_500) // the iPhone's user takes a moment: "Waiting…" shows meanwhile
         }
         link.postDelayed(giveUp, 20_000)
     }

@@ -19,10 +19,17 @@ object ShareChoice {
     /** The kinds that will go, once each, in [Kind] order: the cover's "Phone & Email" line. */
     fun kinds(items: List<Item>): List<Kind> = items.map { it.kind }.distinct().sorted()
 
-    /** "Phone", "Phone & Email", "Phone, Email & Address", as the iPhone writes it. */
-    fun joinNames(names: List<String>): String = when (names.size) {
-        0 -> ""
-        1 -> names[0]
+    /** Up to this many names are written out; past it, two and "& N more". */
+    const val SUMMARY_NAMES = 3
+
+    /**
+     * "Phone", "Phone & Email", "Phone, Email & Address", as the iPhone writes it. Past
+     * [SUMMARY_NAMES] names: "Phone, Email, & 4 more", with [andMore] giving "& 4 more".
+     */
+    fun joinNames(names: List<String>, andMore: (Int) -> String = { "& $it more" }): String = when {
+        names.size > SUMMARY_NAMES -> names.take(2).joinToString(", ") + ", " + andMore(names.size - 2)
+        names.isEmpty() -> ""
+        names.size == 1 -> names[0]
         else -> names.dropLast(1).joinToString(", ") + " & " + names.last()
     }
 

@@ -176,5 +176,7 @@ class StoredCardTest {
         assertEquals("Phone", ShareChoice.joinNames(listOf("Phone")))
         assertEquals("Phone & Email", ShareChoice.joinNames(listOf("Phone", "Email")))
         assertEquals("Phone, Email & Address", ShareChoice.joinNames(listOf("Phone", "Email", "Address")))
+        // Past three: two, then "& N more".
+        assertEquals("Phone, Email, & 3 more", ShareChoice.joinNames(listOf("Phone", "Email", "URL", "Address", "Notes")))
     }
 }
