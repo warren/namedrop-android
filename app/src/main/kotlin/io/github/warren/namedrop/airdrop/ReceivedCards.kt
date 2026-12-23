@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import androidx.core.content.FileProvider
+import io.github.warren.namedrop.poster.Poster
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,9 +47,13 @@ object ReceivedCards {
         .setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.cards", file), "text/x-vcard")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** [file] opened in the phone's Contacts app, to review and save; null if no contacts app takes vCards. */
+    /**
+     * [file] opened in the phone's Contacts app, to review and save; null if no contacts app takes
+     * vCards. A card with a Contact Poster goes without it: Contacts can't show one, and reading
+     * past it (most of a 4 MB card) kept its import sheet blank for 20 s.
+     */
     fun contactsIntent(context: Context, file: File): Intent? {
-        val view = viewIntent(context, file)
+        val view = viewIntent(context, forContacts(context, file))
         // Straight to a contacts app that imports vCards (the phone's own first); otherwise Android lets the user pick.
         val pm = context.packageManager
         val contactsApps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS), 0)
@@ -60,9 +65,18 @@ object ReceivedCards {
         return contacts?.let { Intent(view).setPackage(it) }?.takeIf { it.resolveActivity(pm) != null }
     }
 
+    /** [file], or a copy without its poster if it has one (only the latest copy is kept). */
+    private fun forContacts(context: Context, file: File): File {
+        val stripped = runCatching { Poster.withoutPoster(file.readBytes()) }.getOrNull() ?: return file
+        val dir = File(context.filesDir, "for-contacts").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        return File(dir, file.name).apply { writeBytes(stripped) }
+    }
+
     /** Deletes every kept card. */
     fun clear(context: Context) {
         all(context).forEach { it.delete() }
+        File(context.filesDir, "for-contacts").deleteRecursively()
         _latest.value = null
     }
 

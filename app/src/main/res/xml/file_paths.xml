@@ -3,4 +3,5 @@
 <paths>
     <files-path name="cards" path="cards/" />
     <files-path name="export" path="export/" />
+    <files-path name="for-contacts" path="for-contacts/" />
 </paths>

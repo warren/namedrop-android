@@ -51,6 +51,36 @@ class Poster(
             wallpaperValue(vcard)?.let { fromWallpaper(Base64.getMimeDecoder().decode(it)) }
         }.getOrNull()
 
+        /** The properties that carry a poster: the poster itself and its Apple Watch still. */
+        private val POSTER_PROPERTIES = setOf("X-WALLPAPER", "X-WATCH-WALLPAPER-IMAGE-DATA")
+
+        /**
+         * [vcard] without its poster, or null if it has none. For apps that can't show a poster
+         * (Google Contacts): it's most of the card, and they take many seconds to read past it.
+         */
+        fun withoutPoster(vcard: ByteArray): ByteArray? {
+            // Latin-1 maps every byte to one char and back, so the rest of the card stays byte for byte.
+            val text = String(vcard, Charsets.ISO_8859_1)
+            val out = StringBuilder(minOf(text.length, 1 shl 20))
+            var dropping = false
+            var dropped = false
+            var start = 0
+            while (start < text.length) {
+                val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it + 1 }
+                val line = text.substring(start, nl)
+                val folded = line.startsWith(" ") || line.startsWith("\t")
+                if (!folded) {
+                    val head = line.substringBefore(':')
+                    val name = head.substringBefore(';').substringAfterLast('.').trim()
+                    dropping = head != line && POSTER_PROPERTIES.any { it.equals(name, ignoreCase = true) }
+                    if (dropping) dropped = true
+                }
+                if (!dropping) out.append(line)
+                start = nl
+            }
+            return if (dropped) out.toString().toByteArray(Charsets.ISO_8859_1) else null
+        }
+
         /** The X-WALLPAPER value (base64, unfolded), if any. */
         internal fun wallpaperValue(vcard: ByteArray): String? {
             val text = String(vcard, Charsets.UTF_8).replace("\r\n ", "").replace("\r\n\t", "").replace("\n ", "")
