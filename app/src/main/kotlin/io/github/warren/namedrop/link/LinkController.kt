@@ -132,6 +132,7 @@ object LinkController {
         linkSeen = false
         asked = false
         exchangeSent = false
+        replyExtraMs = 0
         received = null
         choice = CompletableFuture()
         _state.value = State.OPENING
@@ -222,7 +223,8 @@ object LinkController {
         override fun onExchangeSent() {
             link.post {
                 exchangeSent = true
-                link.postDelayed(ackCap, ACK_CAP_MS)
+                // Written is not delivered: a big reply (a photo, a poster) is still in flight.
+                link.postDelayed(ackCap, ACK_CAP_MS + replyExtraMs)
             }
         }
 
@@ -306,10 +308,12 @@ object LinkController {
         if (ours != null && theirCard != null) ShareChoice.rememberFor(app, theirCard, sharing)
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
         showResult(nobodyShared = name == null && ours == null)
+        val reply = AirDropHandlers.exchangeResponse(transferId, ours)
+        replyExtraMs = sendTimeMs(reply.size)
         // Backstop: if the reply never gets out (the iPhone hung up first), close anyway, so their
-        // card still goes to Contacts and the cover doesn't sit there.
-        link.post { rescheduleTimeout(AFTER_ANSWER_MS) }
-        return AirDropHandlers.exchangeResponse(transferId, ours)
+        // card still goes to Contacts and the cover doesn't sit there. Longer for a big reply.
+        link.post { rescheduleTimeout(AFTER_ANSWER_MS + replyExtraMs) }
+        return reply
     }
 
     // --- Reader role: the client side ---
@@ -420,6 +424,10 @@ object LinkController {
 
     /** The card the iPhone sent in this swap (its .vcf), handed to Contacts once the link closes. */
     @Volatile private var received: java.io.File? = null
+
+    /** Extra wait for our /Exchange reply to reach the iPhone: ~1 s per 512 KB beyond the first. */
+    @Volatile private var replyExtraMs = 0L
+    private fun sendTimeMs(bytes: Int) = (bytes / (512 * 1024)) * 1_000L
 
     private val finish = Runnable { close("exchange done") }
     private val ackCap = Runnable { close("exchange done (the iPhone didn't close within ${ACK_CAP_MS / 1000} s)") }
