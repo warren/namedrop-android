@@ -71,6 +71,7 @@ class DiscoverServer(
                 body = ByteArray(0)
             }
             log("HTTPS ${request.method} ${request.path} (${request.body.size} B) from ${s.remoteSocketAddress} -> $status")
+            Capture.save("https", request.method, request.path, "", request.body, status.substringBefore(' ').toInt(), body)
             val head = "HTTP/1.1 $status\r\nContent-Type: application/octet-stream\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
             s.getOutputStream().apply {
                 write(head.toByteArray(Charsets.US_ASCII))

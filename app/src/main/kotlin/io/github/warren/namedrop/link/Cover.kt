@@ -92,6 +92,8 @@ import io.github.warren.namedrop.mycard.ContactCard
 import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.PhoneFormat
 import io.github.warren.namedrop.mycard.ShareChoice
+import io.github.warren.namedrop.poster.Poster
+import io.github.warren.namedrop.poster.PosterBackdrop
 import io.github.warren.namedrop.mycard.formatBirthday
 import io.github.warren.namedrop.mycard.SocialService
 import io.github.warren.namedrop.mycard.labelText
@@ -116,7 +118,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         const val CANCELED_SHOWN_MS = 3_000L
     }
 
-    private class Peer(val name: String, val card: ContactCard?)
+    private class Peer(val name: String, val card: ContactCard?, val poster: Poster?)
 
     private val wm = context.getSystemService(WindowManager::class.java)
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -223,8 +225,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     }
 
     /** Their card arrived: once our user has chosen, it takes the place of ours. */
-    fun setTheirs(name: String, card: ContactCard?) {
-        theirs = Peer(name, card)
+    fun setTheirs(name: String, card: ContactCard?, poster: Poster? = null) {
+        theirs = Peer(name, card, poster)
     }
 
     /** We've shared with this person before: start from what went then, unless the user already picked. */
@@ -311,6 +313,10 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
                 }
                 val travel = LocalWindowInfo.current.containerSize.height * 0.75f
+                // Their Contact Poster, if they have one, fills the screen behind everything, as on the iPhone.
+                other?.poster?.let { poster ->
+                    PosterBackdrop(poster, other.name, Modifier.graphicsLayer { alpha = arrive.value })
+                }
                 val titleStyle = Ios.type.headline.copy(fontSize = 20.sp)
                 val titleAt = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f)
                 when {
@@ -331,13 +337,16 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     }
                 }
                 @Composable
-                fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier) = Column(
+                fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier, face: Boolean = true) = Column(
                     layer.fillMaxWidth().padding(top = h * 0.22f).padding(horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Avatar(name, photo, w * 0.6f)
-                    Spacer(Modifier.height(h * 0.10f))
-                    BigName(name)
+                    // With a poster, the poster is the face: photo and name stay laid out but unseen.
+                    Column(Modifier.graphicsLayer { alpha = if (face) 1f else 0f }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Avatar(name, photo, w * 0.6f)
+                        Spacer(Modifier.height(h * 0.10f))
+                        BigName(name)
+                    }
                     Spacer(Modifier.height(h * 0.04f))
                     line()
                     if (status.isNotBlank()) {
@@ -372,6 +381,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                             translationY = -travel * (1f - arrive.value)
                             alpha = arrive.value
                         },
+                        face = other.poster == null,
                     )
                 }
                 Box(

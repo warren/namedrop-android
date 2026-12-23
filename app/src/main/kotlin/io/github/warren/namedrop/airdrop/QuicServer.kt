@@ -94,6 +94,7 @@ class QuicServer(
             400 to ByteArray(0)
         }
         log("h3 ${request.method()} $path (${body.size} B) from $from -> $status (${out.size} B)")
+        Capture.save("h3", request.method(), path, runCatching { request.headers().map().toString() }.getOrDefault("?"), body, status, out)
         if (path == "/Hello" || path == "/Ask" || path == "/Exchange") log("  $path shape: ${AirDropHandlers.shape(body)}")
         response.setStatus(status)
         response.addHeader("content-type", "application/octet-stream")

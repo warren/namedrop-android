@@ -364,7 +364,7 @@ h3 POST /Exchange         sent once the iPhone user taps Share (or Receive Only)
   - Observed iPhone card: 57 KB (it includes a photo).
   - iOS 27.2 also sends `IdentityShareInfo`: `{ ReceiverAppleID, ReceiverDeviceIRKData (16 B),
     ReceiverEdPKData (32 B), ReceiverIDSDeviceID, RapportFeatureFlags }`. Not needed for the swap.
-    It is the only extra key: there is no separate Contact Poster payload (see 4.5).
+    It is the only extra key: the Contact Poster travels inside `VCardData` (see 4.6).
 - Response: the same shape. `TransferID` echoed, plus our `FullName`, `Handle` and `VCardData`
   if our user chose Share, or the `TransferID` alone for Receive Only. **Hold the response until
   our user chooses** (the iPhone waits for it; namedrop-re waits up to 55 s, then answers Receive Only).
@@ -395,7 +395,8 @@ Not used by this app (2.5).
 contact photo (`PHOTO;ENCODING=b;TYPE=JPEG`, most of a 57 KB card). Apple: NameDrop shares
 "your name, the phone number or email address you choose, and Contact Poster information", and
 not the rest of the card (home address, birthday; pronouns not by default).
-"Contact Poster information" reached us only as the `PHOTO`; no other poster data was sent.
+From an iPhone without a poster, "Contact Poster information" reached us only as the `PHOTO`. An
+iPhone with a poster also sends the poster itself, inside the vCard (4.6).
 
 **What an iPhone keeps from us (tested 2026-12-21, iOS 27.2).** Everything in a full vCard:
 two `TEL`s with labels (mobile, work), `EMAIL` (work), `URL` (home), `ADR` (home), `BDAY`,
@@ -407,6 +408,42 @@ photo large, tinted its background from the photo's colours, and listed every fi
   Don't send one unless the user wants that.
 - So we can offer more than an iPhone does (it only lets its user pick numbers and emails), but
   the user should choose what goes out, field by field.
+
+### 4.6 The Contact Poster
+
+Seen 2026-12-23 from an iPhone with a photo poster (iOS 27.2): the poster rides in the vCard as two
+extra properties, which made that card 4.3 MB.
+
+- **`X-WATCH-WALLPAPER-IMAGE-DATA`**: base64 of a small HEIC still of the poster (74 KB), for
+  Apple Watch.
+- **`X-WALLPAPER`**: base64 of a keyed archive (`NSKeyedArchiver` binary plist) whose root object
+  is a `CNWallpaper`: `_posterArchiveData` (a ZIP, about 3 MB), `_metadata`,
+  `_contentIsSensitive`, `_sharedToMe`, `version` 5.
+
+The ZIP is Apple's poster bundle. What matters for drawing it:
+
+| Path | What it is |
+|---|---|
+| `manifest.plist` | the poster's maker (`com.apple.PhotosUIPrivate.PhotosPosterProvider` for a photo) and role (`PRPosterRoleIncomingCall`) |
+| `configuration/versions/0/contents/<id>/output.layerStack/Contents.json` | the layers and the layout, below |
+| `…/output.layerStack/portrait-layer_background.HEIC` | the photo, cropped to the visible part (opaque) |
+| `…/output.layerStack/portrait-layer_foreground.HEIC` | the subject cut out (with alpha), same size |
+| `…/output.layerStack/*-backfill.HEIC` | the whole photo at half size, for when iOS shifts the layers as the phone tilts |
+| `configuration/versions/0/…titleStyleConfiguration.plist` | the name's look: font (SF Pro, weight 510), colour (`vibrantMaterialColor`, white at 0.5 that iOS blends with the photo) |
+| `…/contents/ConfigurationModel.plist`, `input.segmentation/…` | how the poster was edited (the original photo, the cut-out mask); not needed to draw it |
+
+`Contents.json` gives sizes in the original photo's pixels with the origin at the **bottom left**:
+`imageSize`, `visibleFrame` (the part that fills the screen), `timeFrame` (where the name goes, near
+the top), each layer's `frame` and `zPosition` (background 0, foreground 50), `depthEnabled` and
+`clockLayerOrder` (`ClockAboveBackground`: the name sits between the two layers, so the subject's
+head can overlap it).
+
+- **The background and foreground images are the visible part exactly** (1216 x 2636 for a
+  1217 x 2638 `visibleFrame`); their `frame`s are a little larger, for the tilt motion. Draw them
+  over the visible frame, not their frames.
+- **An iPhone accepts a poster from us.** Sending an iPhone's own `X-WALLPAPER` back inside our
+  card (a debug test) made that iPhone show it for our contact. A poster bigger than a few hundred
+  KB needs the link held open until it has arrived (5.2).
 
 ---
 

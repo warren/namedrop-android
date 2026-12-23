@@ -14,19 +14,21 @@ import io.github.warren.namedrop.R
 import io.github.warren.namedrop.airdrop.AirDropClient
 import io.github.warren.namedrop.airdrop.AirDropHandlers
 import io.github.warren.namedrop.airdrop.DiscoverServer
+import io.github.warren.namedrop.airdrop.OurCard
 import io.github.warren.namedrop.airdrop.QuicServer
 import io.github.warren.namedrop.airdrop.ReceivedCard
-import io.github.warren.namedrop.airdrop.OurCard
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.Identity
-import io.github.warren.namedrop.mycard.MyCard
-import io.github.warren.namedrop.mycard.TestCard
-import io.github.warren.namedrop.mycard.toOurCard
 import io.github.warren.namedrop.mycard.ContactCard
+import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.PosterEcho
 import io.github.warren.namedrop.mycard.ShareChoice
+import io.github.warren.namedrop.mycard.TestCard
 import io.github.warren.namedrop.mycard.VCard
-import io.github.warren.namedrop.tls.SelfSignedCert
+import io.github.warren.namedrop.mycard.toOurCard
+import io.github.warren.namedrop.poster.Poster
 import io.github.warren.namedrop.quietly
+import io.github.warren.namedrop.tls.SelfSignedCert
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -242,7 +244,7 @@ object LinkController {
      * Debug builds: shows the cover with the Share / Receive only prompt, no link, then plays out
      * the rest as if the iPhone sent a card ([theyShare]) or chose Receive Only.
      */
-    fun debugShowPrompt(theyShare: Boolean = true) = link.post {
+    fun debugShowPrompt(theyShare: Boolean = true, withPoster: Boolean = false) = link.post {
         if (_state.value != State.IDLE) return@post
         asked = false
         choice = CompletableFuture()
@@ -252,11 +254,22 @@ object LinkController {
         choice.thenAccept { share ->
             link.removeCallbacks(giveUp)
             link.postDelayed({
-                if (theyShare) {
+                // With a poster: the newest received card that has one (debug builds only).
+                val withOne = if (withPoster) {
+                    ReceivedCards.all(app).firstNotNullOfOrNull { f ->
+                        val bytes = f.readBytes()
+                        Poster.fromVCard(bytes)?.let { p -> Triple(VCard.read(bytes), p, f) }
+                    }
+                } else null
+                if (withPoster && withOne == null) AppLog.i("debug: no received card with a poster")
+                if (withOne != null) {
+                    val (c, p, _) = withOne
+                    main.post { cover.setTheirs(c.fullName.ifBlank { "Contact" }, c, p) }
+                } else if (theyShare) {
                     main.post { cover.setTheirs("Christie", ContactCard(firstName = "Christie", phones = listOf(ContactCard.Labeled(ContactCard.Label.MOBILE, "(415) 555-0123")))) }
                 }
                 showResult(nobodyShared = !share && !theyShare)
-                link.postDelayed({ main.post { if (!cover.staysOpen) cover.hide() } }, ACK_CAP_MS)
+                link.postDelayed({ main.post { if (!cover.staysOpen) cover.hide() } }, if (withPoster) 15_000 else ACK_CAP_MS)
             }, 2_500) // the iPhone's user takes a moment: "Waiting…" shows meanwhile
         }
         link.postDelayed(giveUp, 20_000)
@@ -287,6 +300,7 @@ object LinkController {
      */
     private fun onExchange(transferId: String?, card: ReceivedCard?): ByteArray {
         link.post { rescheduleTimeout(CONSENT_WAIT_MS + 5_000) }
+        card?.let { PosterEcho.remember(it.vcard) }
         val name = card?.let {
             val saved = ReceivedCards.save(app, it)
             AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B)")
@@ -295,16 +309,18 @@ object LinkController {
         }
         if (card == null) AppLog.i("/Exchange: the iPhone chose Receive Only")
         val theirCard = card?.let { runCatching { VCard.read(it.vcard) }.getOrNull() }
+        val poster = card?.let { Poster.fromVCard(it.vcard) }
+        if (poster != null) AppLog.i("their card has a Contact Poster (${poster.layers.size} layers)")
         if (name != null) {
             val before = theirCard?.let { ShareChoice.leftOutFor(app, it) }
             main.post {
-                cover.setTheirs(name, theirCard)
+                cover.setTheirs(name, theirCard, poster)
                 before?.let(cover::suggest)
             }
         }
         val share = waitForChoice()
         val sharing = cover.sharing
-        val ours = if (share) TestCard.apply(shareCard(sharing)) else null
+        val ours = if (share) PosterEcho.apply(TestCard.apply(shareCard(sharing))) else null
         if (ours != null && theirCard != null) ShareChoice.rememberFor(app, theirCard, sharing)
         AppLog.i(if (ours != null) "sending our card (${ours.vcard.size} B)" else "answering Receive Only")
         showResult(nobodyShared = name == null && ours == null)

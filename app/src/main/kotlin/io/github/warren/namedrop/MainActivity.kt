@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_DEBUG_READER = "io.github.warren.namedrop.DEBUG_READER"
         const val ACTION_DEBUG_TEST_CARD = "io.github.warren.namedrop.DEBUG_TEST_CARD"
         const val ACTION_DEBUG_CROP = "io.github.warren.namedrop.DEBUG_CROP"
+        const val ACTION_DEBUG_POSTER_ECHO = "io.github.warren.namedrop.DEBUG_POSTER_ECHO"
 
         private const val PREFS_UI = "ui"
         private const val KEY_DETAILS = "show_details"
@@ -263,7 +264,10 @@ class MainActivity : ComponentActivity() {
                 AppLog.i("debug: opening the link without NFC")
                 LinkController.onHandshakeDone(java.util.UUID.randomUUID())
             }
-            ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt(theyShare = !intent.getBooleanExtra("they_receive_only", false))
+            ACTION_DEBUG_PROMPT -> LinkController.debugShowPrompt(
+                theyShare = !intent.getBooleanExtra("they_receive_only", false),
+                withPoster = intent.getBooleanExtra("poster", false),
+            )
             ACTION_DEBUG_HAPTIC -> android.os.Handler(mainLooper).postDelayed({ TouchHaptic.play(this) }, 4_000) // background it meanwhile
             // The crop screen on a generated image, so it can be checked without anyone's photos.
             ACTION_DEBUG_CROP -> debugCrop = io.github.warren.namedrop.mycard.TestCard.testBitmap()
@@ -272,6 +276,10 @@ class MainActivity : ComponentActivity() {
             ACTION_DEBUG_TEST_CARD -> {
                 io.github.warren.namedrop.mycard.TestCard.enabled = intent.getBooleanExtra("on", true)
                 AppLog.i("debug: test card ${if (io.github.warren.namedrop.mycard.TestCard.enabled) "on" else "off"}")
+            }
+            ACTION_DEBUG_POSTER_ECHO -> {
+                io.github.warren.namedrop.mycard.PosterEcho.enabled = intent.getBooleanExtra("on", true)
+                AppLog.i("debug: poster echo ${if (io.github.warren.namedrop.mycard.PosterEcho.enabled) "on" else "off"}")
             }
             ACTION_DEBUG_READER -> {
                 EcpPoller.debugWeRead = intent.getBooleanExtra("on", true)
