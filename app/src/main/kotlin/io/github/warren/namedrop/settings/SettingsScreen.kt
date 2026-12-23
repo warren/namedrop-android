@@ -55,6 +55,9 @@ fun SettingsScreen(
     version: String,
     onOpenSource: () -> Unit,
     onOpenReceived: () -> Unit,
+    /** The Quick Settings tile is in place; if not, its row offers the system's "Add tile" prompt. */
+    tileAdded: Boolean,
+    onAddTile: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,7 +85,15 @@ fun SettingsScreen(
         }
         Section(header = stringResource(R.string.settings_setup)) {
             SetupRow(stringResource(R.string.settings_link), linkGranted, divider = true)
-            SetupRow(stringResource(R.string.settings_overlay), canOverlay)
+            SetupRow(stringResource(R.string.settings_overlay), canOverlay, divider = true)
+            if (tileAdded) {
+                ValueRow(stringResource(R.string.settings_tile), stringResource(R.string.settings_on), valueColor = Ios.colors.success)
+            } else {
+                SectionRow(onClick = onAddTile) {
+                    Text(stringResource(R.string.settings_tile), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.settings_tile_add), style = Ios.type.body, color = Ios.colors.tint)
+                }
+            }
         }
         Section(header = stringResource(R.string.settings_developer)) {
             SectionRow(divider = true) {

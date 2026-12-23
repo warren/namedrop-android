@@ -17,6 +17,8 @@
     <string name="settings_setup">Setup</string>
     <string name="settings_link">Link access</string>
     <string name="settings_overlay">Display over other apps</string>
+    <string name="settings_tile">Quick Settings tile</string>
+    <string name="settings_tile_add">Add</string>
     <string name="settings_on">On</string>
     <string name="settings_needs_setup">Needs setup</string>
     <string name="settings_version">Version</string>

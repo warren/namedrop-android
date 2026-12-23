@@ -85,6 +85,7 @@ import io.github.warren.namedrop.setup.SetupScreen
 import io.github.warren.namedrop.setup.SetupStep
 import kotlinx.coroutines.delay
 import io.github.warren.namedrop.nfc.EcpPoller
+import io.github.warren.namedrop.tile.NameDropTile
 import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.nfc.SnapCardService
 import io.github.warren.namedrop.nfc.TouchHaptic
@@ -128,6 +129,7 @@ class MainActivity : ComponentActivity() {
     private var vibrate by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var receivedOpen by mutableStateOf(false)
+    private var tileAdded by mutableStateOf(false)
 
     /** e.g. "0.1.0 (1)"; read once, not in the middle of a slide. */
     private val version by lazy { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } }
@@ -217,6 +219,8 @@ class MainActivity : ComponentActivity() {
                                     uiPrefs.edit { putBoolean(KEY_DETAILS, it) }
                                 },
                                 onOpenReceived = { receivedOpen = true },
+                                tileAdded = tileAdded,
+                                onAddTile = { NameDropTile.requestAdd(this@MainActivity) { tileAdded = it || tileAdded } },
                                 onBack = { settingsOpen = false },
                             )
                         }
@@ -239,6 +243,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == NameDropTile.ACTION_READY) {
+            receivedOpen = false
+            settingsOpen = false
+        }
         handleDebugIntent(intent)
     }
 
@@ -287,6 +295,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         canOverlay = Settings.canDrawOverlays(this)
         linkGranted = LinkAccess.granted(this)
+        tileAdded = NameDropTile.isAdded(this)
         val a = adapter
         nfcStatus = when {
             a == null || !packageManager.hasSystemFeature("android.hardware.nfc.hce") -> NfcStatus.MISSING
