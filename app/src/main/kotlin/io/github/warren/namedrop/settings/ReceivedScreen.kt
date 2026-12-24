@@ -49,7 +49,7 @@ import java.io.File
 
 /**
  * Cards received from iPhones, newest first; Save opens one in Contacts, ready to save. A card
- * with a Contact Poster shows the poster on a tap (Contacts can't show one).
+ * with a Contact Poster shows the poster on a tap.
  */
 @Composable
 fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {

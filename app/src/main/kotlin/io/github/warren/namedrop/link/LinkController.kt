@@ -305,6 +305,7 @@ object LinkController {
             val saved = ReceivedCards.save(app, it)
             AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B)")
             received = saved.file
+            ReceivedCards.prepare(app, saved.file) // ready by the time Contacts opens
             saved.name
         }
         if (card == null) AppLog.i("/Exchange: the iPhone chose Receive Only")
@@ -401,6 +402,7 @@ object LinkController {
                 val saved = ReceivedCards.save(app, it)
                 AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B) as the reader")
                 received = saved.file
+                ReceivedCards.prepare(app, saved.file) // ready by the time Contacts opens
                 saved.name
             }
             if (theirs == null) AppLog.i("reader: the iPhone chose Receive Only")

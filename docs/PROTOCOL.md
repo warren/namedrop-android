@@ -445,6 +445,23 @@ head can overlap it).
   card (a debug test) made that iPhone show it for our contact. A poster bigger than a few hundred
   KB needs the link held open until it has arrived (5.2).
 
+### 4.7 Saving a poster on Android: the Google calling card
+
+Google Contacts has its own full-screen contact picture, the calling card. There is no public API
+for it, but Google Contacts (4.94) reads one from an imported vCard, so handing it a card takes no
+contacts permission. Tried 2026-12-24 on a Pixel 10: the saved contact showed the calling card.
+
+- **`X-CALL-BACKGROUND;ENCODING=B;TYPE=JPEG`**: a base64 image, folded like `PHOTO`. We send the
+  poster's background and foreground flattened into one 1080 px wide JPEG, without the name
+  (Contacts draws that itself).
+- **`X-CALL-BACKGROUND-METADATA`** (optional, we don't send it): JSON for the look of the name
+  (`color_hex_alpha`, `slant`, `width`, `weight`, `grade`, `roundness`).
+- **Take Apple's poster properties out first.** Contacts can't use them, and with them in (a 4.3 MB
+  card) its import sheet stayed blank for about 20 s. Without them it fills in within 2 s.
+
+This is undocumented, so a Contacts update could drop it. The contact would still save, just
+without the calling card.
+
 ---
 
 ## 5. Timing rules learned the hard way

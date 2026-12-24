@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import androidx.core.content.FileProvider
+import io.github.warren.namedrop.poster.CallingCard
 import io.github.warren.namedrop.poster.Poster
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,8 +50,8 @@ object ReceivedCards {
 
     /**
      * [file] opened in the phone's Contacts app, to review and save; null if no contacts app takes
-     * vCards. A card with a Contact Poster goes without it: Contacts can't show one, and reading
-     * past it (most of a 4 MB card) kept its import sheet blank for 20 s.
+     * vCards. A card with a Contact Poster goes with the poster as a calling card instead (see
+     * [forContacts]).
      */
     fun contactsIntent(context: Context, file: File): Intent? {
         val view = viewIntent(context, forContacts(context, file))
@@ -65,12 +66,37 @@ object ReceivedCards {
         return contacts?.let { Intent(view).setPackage(it) }?.takeIf { it.resolveActivity(pm) != null }
     }
 
-    /** [file], or a copy without its poster if it has one (only the latest copy is kept). */
-    private fun forContacts(context: Context, file: File): File {
-        val stripped = runCatching { Poster.withoutPoster(file.readBytes()) }.getOrNull() ?: return file
+    /**
+     * [file], or for a card with a Contact Poster, a copy for Contacts: the Apple poster data taken
+     * out (Contacts can't read it, and reading past it, most of a 4 MB card, kept its import sheet
+     * blank for 20 s) and the poster put back as a Google calling card (X-CALL-BACKGROUND).
+     * Made once per card (about half a second): [prepare] makes it ahead of time.
+     */
+    @Synchronized
+    fun forContacts(context: Context, file: File): File {
         val dir = File(context.filesDir, "for-contacts").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        return File(dir, file.name).apply { writeBytes(stripped) }
+        val copy = File(dir, file.name)
+        if (copy.exists()) return copy
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return file
+        val stripped = Poster.withoutPoster(bytes) ?: return file
+        val card = Poster.fromVCard(bytes)?.let { CallingCard.jpeg(it) }?.let { CallingCard.addTo(stripped, it) } ?: stripped
+        // Copies of cards no longer kept go.
+        val kept = dir(context).list().orEmpty().toSet()
+        dir.listFiles()?.filter { it.name !in kept }?.forEach { it.delete() }
+        val tmp = File(dir, "${file.name}.tmp")
+        tmp.writeBytes(card)
+        return if (tmp.renameTo(copy)) copy else file
+    }
+
+    /** Makes [file]'s copy for Contacts in the background, so it's ready when Contacts opens. */
+    fun prepare(context: Context, file: File) {
+        Thread({
+            try {
+                forContacts(context, file)
+            } catch (_: Exception) {
+                // Contacts makes it then, or gets the card as it is.
+            }
+        }, "contacts-copy").start()
     }
 
     /** Deletes every kept card. */

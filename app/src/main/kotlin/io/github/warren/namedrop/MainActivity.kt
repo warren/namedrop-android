@@ -440,7 +440,13 @@ class MainActivity : ComponentActivity() {
 
     /** Hands a received card to Contacts to save, as after a swap. */
     private fun openCard(file: java.io.File) {
-        runCatching { startActivity(ReceivedCards.openIntent(this, file)) }.onFailure { AppLog.e("no app to open the card", it) }
+        // The copy for Contacts can take a moment to make (a card with a poster): off the main thread.
+        Thread({
+            val intent = runCatching { ReceivedCards.openIntent(this, file) }.getOrNull()
+            runOnUiThread {
+                runCatching { startActivity(intent!!) }.onFailure { AppLog.e("no app to open the card", it) }
+            }
+        }, "open-card").start()
     }
 
 

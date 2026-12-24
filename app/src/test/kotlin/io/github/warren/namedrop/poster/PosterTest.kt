@@ -16,6 +16,19 @@ import java.util.zip.ZipOutputStream
 /** A made-up poster shaped like the ones iPhones send (PROTOCOL.md 4.6); no real photos. */
 class PosterTest {
     @Test
+    fun callingCardGoesInBeforeEndFolded() {
+        val card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Christie\r\nEND:VCARD\r\n"
+        val jpeg = ByteArray(200) { it.toByte() }
+        val out = String(CallingCard.addTo(card.toByteArray(), jpeg))
+        assertTrue(out.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Christie\r\nX-CALL-BACKGROUND;ENCODING=B;TYPE=JPEG:"))
+        assertTrue(out.endsWith("\r\nEND:VCARD\r\n"))
+        val lines = out.split("\r\n")
+        assertTrue(lines.all { it.length <= 75 })
+        val value = out.substringAfter("TYPE=JPEG:").substringBefore("\r\nEND:").replace("\r\n ", "")
+        assertArrayEquals(jpeg, Base64.getDecoder().decode(value))
+    }
+
+    @Test
     fun withoutPosterDropsOnlyThePosterLines() {
         val card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Christie\r\nX-WALLPAPER:QUJD\r\n REVG\r\n\tR0hJ\r\n" +
             "item1.X-WATCH-WALLPAPER-IMAGE-DATA;ENCODING=b:SktM\r\n TU5P\r\nNOTE:caf\u00e9\r\nEND:VCARD\r\n"
