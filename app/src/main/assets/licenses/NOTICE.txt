@@ -1,0 +1,22 @@
+NameDrop for Android uses these open-source libraries. The full license texts are next to this file.
+
+LGPL 3.0 (lgpl-3.0.txt, which builds on gpl-3.0.txt)
+  Kwik, modified - Copyright Peter Doornbosch
+  Flupke, modified - Copyright Peter Doornbosch
+  Agent15 - Copyright Peter Doornbosch
+  QPACK - Copyright Peter Doornbosch
+  Source, and the changes made to Kwik and Flupke:
+  https://github.com/warren/namedrop-android/tree/main/third_party
+
+Apache License 2.0 (apache-2.0.txt)
+  AndroidX and Jetpack Compose - The Android Open Source Project
+  Kotlin, kotlinx.coroutines, kotlinx.serialization, JetBrains annotations - JetBrains and contributors
+  Guava ListenableFuture - Google
+  JSpecify - The JSpecify Authors
+  HKDF - Patrick Favre-Bulle
+
+MIT License (mit-siphash.txt)
+  SipHash - Copyright (c) 2016 Isaac Whitfield
+
+SIL Open Font License 1.1 (ofl-inter.txt)
+  Inter - The Inter Project Authors

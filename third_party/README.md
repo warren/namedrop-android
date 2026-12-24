@@ -9,7 +9,10 @@ GNU Lesser General Public License v3 (see `COPYING.LESSER` and `COPYING` in each
 | `flupke/` | Flupke (HTTP/3) | 0.9.6 | `tech.kwik:flupke:0.9.6:sources` from Maven Central, sha1 `9082651b7ef43c63a9de635f36ee4c72f28d1517` |
 
 Also used unmodified, as regular Maven dependencies: Agent15 4.0 (TLS 1.3) and QPACK 2.1 (both
-LGPL-3.0), hkdf 2.0.0 (Apache-2.0), siphash 2.0.1 (Apache-2.0).
+LGPL-3.0), hkdf 2.0.0 (Apache-2.0), siphash 2.0.1 (MIT).
+
+Their licenses ask for the texts to come with every copy of the app, so the APK carries them, with a
+list of the libraries: `app/src/main/assets/licenses/` (`NOTICE.txt` is the list).
 
 Kwik and Flupke are vendored as source because this app needs small changes to them. Every change
 is LGPL-3.0, like the code it changes, is marked in the source with a `NameDrop patch (LGPL-3.0)`
