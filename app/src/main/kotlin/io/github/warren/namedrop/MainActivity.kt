@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
             // With no card yet, the form is open right away (no extra tap).
             val hasCard = MyCard.card.collectAsState().value != null
             MyCardSection(
-                onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card is now ${it.fullName}'s (typed)") },
+                onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card was saved (typed)") },
                 startTyping = !hasCard,
             )
         }

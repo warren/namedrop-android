@@ -303,7 +303,7 @@ object LinkController {
         card?.let { PosterEcho.remember(it.vcard) }
         val name = card?.let {
             val saved = ReceivedCards.save(app, it)
-            AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B)")
+            AppLog.i("RECEIVED their card (${it.vcard.size} B)")
             received = saved.file
             ReceivedCards.prepare(app, saved.file) // ready by the time Contacts opens
             saved.name
@@ -400,7 +400,7 @@ object LinkController {
             val theirs = c.exchange(ours)
             val name = theirs?.let {
                 val saved = ReceivedCards.save(app, it)
-                AppLog.i("RECEIVED ${saved.name}'s card (${it.vcard.size} B) as the reader")
+                AppLog.i("RECEIVED their card (${it.vcard.size} B) as the reader")
                 received = saved.file
                 ReceivedCards.prepare(app, saved.file) // ready by the time Contacts opens
                 saved.name

@@ -8,7 +8,10 @@ import kotlinx.coroutines.flow.update
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/** The on-screen log, mirrored to logcat under the tag "NameDrop". Safe from any thread. */
+/**
+ * The on-screen log, mirrored to logcat under the tag "NameDrop", in release builds too: never put
+ * names, numbers or anything else from a card in it. Safe from any thread.
+ */
 object AppLog {
     private const val TAG = "NameDrop"
     private const val MAX_LINES = 80
