@@ -17,6 +17,8 @@
     <queries>
         <!-- Quick Share, which raises the AirDrop link while its sheet is open. -->
         <package android:name="com.google.android.gms" />
+        <!-- Its AirDrop support: without it, NameDrop warns that this phone may not work. -->
+        <package android:name="com.google.android.mosey" />
         <!-- The phone's Contacts app, so a received card goes straight to it (no app picker). -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

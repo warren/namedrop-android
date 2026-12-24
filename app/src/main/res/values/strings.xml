@@ -5,6 +5,7 @@
     <string name="nfc_off">NFC is off. You must enable NFC to use NameDrop.</string>
     <string name="nfc_settings">Turn on NFC</string>
     <string name="nfc_missing">This phone has no NFC card emulation.</string>
+    <string name="link_unsupported">This phone may not work with NameDrop. Its Quick Share has no AirDrop support.</string>
     <string name="status_nfc">NFC</string>
     <string name="status_handshake">Handshake</string>
     <string name="log_title">Log</string>

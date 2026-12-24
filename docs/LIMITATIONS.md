@@ -32,4 +32,11 @@ background, or the phone is locked, a bump does nothing.
 ### How the app keeps it quick
 
 - Open the app and bump. While it's open, the app keeps the screen on and polls continuously.
-- Planned: a Quick Settings tile, so starting a swap is "swipe down, tap, bump".
+- A Quick Settings tile opens it ready to go: swipe down, tap, bump. Add it from the app's Settings.
+
+## Only tested on one phone
+
+NameDrop for Android has only been tested on a **Pixel 10 with Android 17**. It borrows the AirDrop
+link that Google's Quick Share brings up on phones with AirDrop support (PROTOCOL.md 3.2), so a phone
+without that can't swap cards. The app shows a warning when it doesn't find that support. It doesn't
+block setup, as another phone may package it differently.

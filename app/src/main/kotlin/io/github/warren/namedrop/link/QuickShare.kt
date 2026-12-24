@@ -13,6 +13,15 @@ import io.github.warren.namedrop.MainActivity
  */
 object QuickShare {
     private const val GMS = "com.google.android.gms"
+    private const val MOSEY = "com.google.android.mosey"
+
+    /**
+     * Whether this phone looks able to reach iPhones: Quick Share, plus Google's mosey app, which
+     * gives it the AirDrop link. Seen on the Pixel 10; another maker may package it differently,
+     * so a "no" is a warning, never a block.
+     */
+    fun reachesIphones(context: Context): Boolean =
+        find(context) != null && runCatching { context.packageManager.getApplicationInfo(MOSEY, 0).enabled }.getOrDefault(false)
 
     fun find(context: Context): ComponentName? {
         val probe = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(GMS)

@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.link.LinkController
+import io.github.warren.namedrop.link.QuickShare
 import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.MyCardSection
 import io.github.warren.namedrop.setup.LinkAccess
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
     private var canOverlay by mutableStateOf(false)
     private var linkGranted by mutableStateOf(false)
     private var previewStep by mutableStateOf<SetupStep?>(null) // debug builds: show one setup step
+    private var previewUnsupported = false // debug builds: show the unsupported phone line
     private var debugCrop by mutableStateOf<android.graphics.Bitmap?>(null) // debug builds: the crop screen on a test image
     private val uiPrefs by lazy { getSharedPreferences(PREFS_UI, MODE_PRIVATE) }
     /** Status rows and the log. Hidden by default; a switch in Settings shows them. */
@@ -130,6 +132,8 @@ class MainActivity : ComponentActivity() {
     private var vibrate by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var receivedOpen by mutableStateOf(false)
+    /** This phone seems to lack the AirDrop link; see [QuickShare.reachesIphones]. */
+    private var unsupported by mutableStateOf(false)
     private var tileAdded by mutableStateOf(false)
 
     /** e.g. "0.1.0 (1)"; read once, not in the middle of a slide. */
@@ -168,6 +172,7 @@ class MainActivity : ComponentActivity() {
                             stepNumber = if (preview != null) preview.ordinal + 1 else total - pending.size + 1,
                             stepCount = if (preview != null) SetupStep.entries.size else total,
                             linkCommand = LinkAccess.command(this@MainActivity),
+                            unsupported = unsupported,
                             onGrantOverlay = {
                                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
                             },
@@ -285,8 +290,11 @@ class MainActivity : ComponentActivity() {
                 EcpPoller.debugWeRead = intent.getBooleanExtra("on", true)
                 AppLog.i("debug: reader bias ${if (EcpPoller.debugWeRead) "on (00FF)" else "off (FFFF)"}")
             }
-            // --es step OVERLAY|LINK, or no extra to go back
-            ACTION_DEBUG_SETUP -> previewStep = intent.getStringExtra("step")?.let { runCatching { SetupStep.valueOf(it) }.getOrNull() }
+            // --es step OVERLAY|LINK, or no extra to go back; --ez unsupported true for that line
+            ACTION_DEBUG_SETUP -> {
+                previewStep = intent.getStringExtra("step")?.let { runCatching { SetupStep.valueOf(it) }.getOrNull() }
+                previewUnsupported = intent.getBooleanExtra("unsupported", false) // onResume, next, reads it
+            }
             ACTION_DEBUG_QUIC -> kotlin.concurrent.thread(name = "quic-self-test") {
                 val identity = io.github.warren.namedrop.identity.IdentityStore.loadOrCreate(this)
                 runCatching { AppLog.i(io.github.warren.namedrop.airdrop.QuicSelfTest.run(identity)) }
@@ -304,6 +312,7 @@ class MainActivity : ComponentActivity() {
         canOverlay = Settings.canDrawOverlays(this)
         linkGranted = LinkAccess.granted(this)
         tileAdded = NameDropTile.isAdded(this)
+        unsupported = previewUnsupported || !QuickShare.reachesIphones(this)
         val a = adapter
         nfcStatus = when {
             a == null || !packageManager.hasSystemFeature("android.hardware.nfc.hce") -> NfcStatus.MISSING
@@ -388,7 +397,8 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 }
-                NfcStatus.READY -> Unit // the header says it
+                // The header says it, unless the phone looks unable to reach an iPhone.
+                NfcStatus.READY -> if (unsupported) Hint(stringResource(R.string.link_unsupported))
             }
             if (showDetails) {
                 Section(header = stringResource(R.string.details_title)) {

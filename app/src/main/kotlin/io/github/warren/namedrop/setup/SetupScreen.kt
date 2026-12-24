@@ -39,6 +39,8 @@ fun SetupScreen(
     stepNumber: Int,
     stepCount: Int,
     linkCommand: String,
+    /** This phone seems to lack the AirDrop link: say so before anyone does the setup. */
+    unsupported: Boolean,
     onGrantOverlay: () -> Unit,
     onShareCommand: () -> Unit,
     onCopyCommand: () -> Unit,
@@ -48,6 +50,9 @@ fun SetupScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        if (unsupported) {
+            Text(stringResource(R.string.link_unsupported), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+        }
         Text(stringResource(R.string.setup_progress, stepNumber, stepCount), style = MaterialTheme.typography.labelLarge)
         when (step) {
             SetupStep.OVERLAY -> {
