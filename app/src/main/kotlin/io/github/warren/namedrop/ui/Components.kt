@@ -1,5 +1,8 @@
 package io.github.warren.namedrop.ui
 
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
 import android.graphics.BitmapFactory
 import android.graphics.BlurMaskFilter
 import androidx.compose.animation.animateColorAsState
@@ -496,3 +499,29 @@ private const val RING_PERIOD_MS = 6300
 private val RING_MAX_BLUR = 10.dp
 /** One long run (about 17 hours) stands in for "forever"; the screen is never on that long. */
 private const val RING_RUN_PERIODS = 10_000f
+
+/** iOS's activity indicator: eight rounded spokes, the bright one stepping round once a second. */
+@Composable
+fun Spinner(color: Color, size: Dp = 18.dp) {
+    val turn by rememberInfiniteTransition(label = "spinner")
+        .animateFloat(0f, SPOKES.toFloat(), infiniteRepeatable(tween(1_000, easing = LinearEasing)), label = "step")
+    Canvas(Modifier.size(size)) {
+        val lead = turn.toInt() % SPOKES // whole steps, not a smooth spin, as on the iPhone
+        val r = this.size.minDimension / 2
+        val w = r * 0.22f
+        for (i in 0 until SPOKES) {
+            val behind = (lead - i + SPOKES) % SPOKES
+            rotate(i * 360f / SPOKES) {
+                drawLine(
+                    color.copy(alpha = color.alpha * (1f - behind * 0.11f)),
+                    Offset(center.x, center.y - r * 0.5f),
+                    Offset(center.x, center.y - r + w / 2),
+                    w,
+                    StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+private const val SPOKES = 8

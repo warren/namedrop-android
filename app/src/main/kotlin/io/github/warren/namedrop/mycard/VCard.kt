@@ -238,20 +238,29 @@ object VCard {
 
     private fun logicalLines(text: String): List<String> {
         val out = mutableListOf<String>()
+        // One buffer for the line being joined: a photo is thousands of folded lines.
+        var line: StringBuilder? = null
         for (raw in text.split(Regex("\r\n|\n|\r"))) {
-            val last = out.lastOrNull()
+            val last = line
             when {
                 // RFC 2425 folding: a continuation line starts with a space or tab.
-                last != null && (raw.startsWith(" ") || raw.startsWith("\t")) -> out[out.lastIndex] = last + raw.substring(1)
+                last != null && (raw.startsWith(" ") || raw.startsWith("\t")) -> last.append(raw, 1, raw.length)
                 // vCard 2.1 quoted-printable soft line break.
-                last != null && last.endsWith("=") && isQuotedPrintable(last) -> out[out.lastIndex] = last.dropLast(1) + raw
-                else -> out += raw
+                last != null && last.endsWith("=") && isQuotedPrintable(last) -> last.deleteCharAt(last.length - 1).append(raw)
+                else -> {
+                    if (last != null) out += last.toString()
+                    line = StringBuilder(raw)
+                }
             }
         }
+        line?.let { out += it.toString() }
         return out
     }
 
-    private fun isQuotedPrintable(line: String) = line.substringBefore(':').uppercase().contains("QUOTED-PRINTABLE")
+    private fun isQuotedPrintable(line: CharSequence): Boolean {
+        val colon = line.indexOf(':').let { if (it < 0) line.length else it }
+        return line.substring(0, colon).contains("QUOTED-PRINTABLE", ignoreCase = true)
+    }
 
     private fun split(line: String): Line? {
         val colon = line.indexOf(':').takeIf { it > 0 } ?: return null

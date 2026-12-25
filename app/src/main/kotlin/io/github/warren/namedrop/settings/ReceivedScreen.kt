@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import io.github.warren.namedrop.ui.LargeTitle
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
+import io.github.warren.namedrop.ui.Spinner
 import io.github.warren.namedrop.ui.theme.Ios
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,10 +66,11 @@ fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) {
             ReceivedCards.all(context).map { f ->
                 val bytes = runCatching { f.readBytes() }.getOrNull()
-                val card = bytes?.let { runCatching { VCard.read(it) }.getOrNull() }
-                val hasPoster = bytes != null && Poster.wallpaperValue(bytes) != null
+                // Without its poster, most of a 4 MB card, there's little to read.
+                val plain = bytes?.let(Poster::withoutPoster)
+                val card = (plain ?: bytes)?.let { runCatching { VCard.read(it) }.getOrNull() }
                 // Photos decoded here, small, so the list's first frame (mid-slide) stays cheap.
-                Row(f, card?.fullName?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension.substringAfter('-'), card?.photo?.let { smallPhoto(it, avatarPx) }, hasPoster)
+                Row(f, card?.fullName?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension.substringAfter('-'), card?.photo?.let { smallPhoto(it, avatarPx) }, hasPoster = plain != null)
             }
         }
     }
@@ -104,7 +108,11 @@ fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {
                     dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.mycard_cancel)) } },
                 )
             }
-            val list = rows ?: return@Column
+            if (rows == null) {
+                Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { Spinner(Ios.colors.secondaryLabel, 28.dp) }
+                return@Column
+            }
+            val list = rows
             if (list.isEmpty()) {
                 Text(
                     stringResource(R.string.received_none),

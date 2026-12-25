@@ -5,6 +5,7 @@ import io.github.warren.namedrop.plist.BinaryPlist.PlistUid
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.regex.Pattern
 import java.util.zip.ZipInputStream
 
 /**
@@ -51,6 +52,9 @@ class Poster(
             wallpaperValue(vcard)?.let { fromWallpaper(Base64.getMimeDecoder().decode(it)) }
         }.getOrNull()
 
+        /** A line break that isn't a fold (the next line starts with a space or tab then). */
+        private val PROPERTY_END = Pattern.compile("\n(?![ \t])")
+
         /** The properties that carry a poster: the poster itself and its Apple Watch still. */
         private val POSTER_PROPERTIES = setOf("X-WALLPAPER", "X-WATCH-WALLPAPER-IMAGE-DATA")
 
@@ -62,21 +66,16 @@ class Poster(
             // Latin-1 maps every byte to one char and back, so the rest of the card stays byte for byte.
             val text = String(vcard, Charsets.ISO_8859_1)
             val out = StringBuilder(minOf(text.length, 1 shl 20))
-            var dropping = false
             var dropped = false
             var start = 0
+            // One search per property, however many folded lines it has: a poster has tens of thousands.
+            val ends = PROPERTY_END.matcher(text)
             while (start < text.length) {
-                val nl = text.indexOf('\n', start).let { if (it < 0) text.length else it + 1 }
-                val line = text.substring(start, nl)
-                val folded = line.startsWith(" ") || line.startsWith("\t")
-                if (!folded) {
-                    val head = line.substringBefore(':')
-                    val name = head.substringBefore(';').substringAfterLast('.').trim()
-                    dropping = head != line && POSTER_PROPERTIES.any { it.equals(name, ignoreCase = true) }
-                    if (dropping) dropped = true
-                }
-                if (!dropping) out.append(line)
-                start = nl
+                val end = if (ends.find()) ends.end() else text.length
+                val colon = text.indexOf(':', start)
+                val name = if (colon in start until end) text.substring(start, colon).substringBefore(';').substringAfterLast('.').trim() else ""
+                if (POSTER_PROPERTIES.any { it.equals(name, ignoreCase = true) }) dropped = true else out.append(text, start, end)
+                start = end
             }
             return if (dropped) out.toString().toByteArray(Charsets.ISO_8859_1) else null
         }
