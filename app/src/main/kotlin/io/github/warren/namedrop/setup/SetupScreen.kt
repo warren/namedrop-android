@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,7 @@ fun SetupScreen(
     stepCount: Int,
     linkCommand: String,
     /** This phone seems to lack the AirDrop link: say so before anyone does the setup. */
-    unsupported: Boolean,
+    @StringRes warning: Int?,
     onGrantOverlay: () -> Unit,
     onShareCommand: () -> Unit,
     onCopyCommand: () -> Unit,
@@ -50,8 +51,8 @@ fun SetupScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        if (unsupported) {
-            Text(stringResource(R.string.link_unsupported), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+        if (warning != null) {
+            Text(stringResource(warning), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
         }
         Text(stringResource(R.string.setup_progress, stepNumber, stepCount), style = MaterialTheme.typography.labelLarge)
         when (step) {

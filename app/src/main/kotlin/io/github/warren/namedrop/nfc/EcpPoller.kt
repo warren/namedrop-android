@@ -3,6 +3,7 @@ package io.github.warren.namedrop.nfc
 import android.app.Activity
 import android.nfc.NfcAdapter
 import android.nfc.Tag
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -110,6 +111,14 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
     companion object {
         /** Debug builds: 00 FF bias and tag polling on, to try reading an iPhone (PROTOCOL.md 2.4). */
         @Volatile var debugWeRead = false
+
+        /**
+         * Whether the NFC chip can send our frame. Only Android 17 and later can say, and only with
+         * NFC on; otherwise this assumes it can.
+         */
+        fun isSupported(adapter: NfcAdapter): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || !adapter.isEnabled ||
+                runCatching { adapter.isReaderModeAnnotationSupported }.getOrDefault(true)
 
         const val ON_MS = 500L
         const val OFF_MS = 2_000L

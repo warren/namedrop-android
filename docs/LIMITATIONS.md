@@ -40,3 +40,6 @@ NameDrop for Android has only been tested on a **Pixel 10 with Android 17**. It 
 link that Google's Quick Share brings up on phones with AirDrop support (PROTOCOL.md 3.2), so a phone
 without that can't swap cards. The app shows a warning when it doesn't find that support. It doesn't
 block setup, as another phone may package it differently.
+
+It needs Android 16, the first version whose NFC can send the frame that gets an iPhone's attention, and
+an NFC chip that supports it. On Android 17 the app can ask, and warns if the chip doesn't.

@@ -74,8 +74,11 @@ header
 
 - `NfcAdapter.enableReaderMode(activity, callback, flags, extras)` with
   `extras["android.nfc.extra.READER_TECH_A_POLLING_LOOP_ANNOTATION"] = <14-byte frame>`.
-  The constant is a flagged API that isn't in the public SDK, so use the string literal. There's
-  no runtime check on it: an ordinary app can set it, and NfcService logs it as `setReaderMode: … annotation: …`.
+  The constant is public from Android 17 (API 37). Android 16's NfcService already handles it, so use
+  the string literal there; Android 15 doesn't have it at all (all three from AOSP source, not tested).
+  An ordinary app can set it, and NfcService logs it as `setReaderMode: … annotation: …`.
+- The NFC chip must support it, or NfcService refuses the whole reader-mode call. Android 17 has
+  `NfcAdapter.isReaderModeAnnotationSupported()` to ask.
 - Flags used: `FLAG_READER_NFC_A | FLAG_READER_SKIP_NDEF_CHECK | FLAG_READER_NO_PLATFORM_SOUNDS`
   plus `0x1000` (polling disable). Logged as `flags=0x1181`.
 - **It only works in the foreground.** Reader mode belongs to the resumed activity. Re-arm in every

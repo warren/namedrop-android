@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
     private var settingsOpen by mutableStateOf(false)
     private var receivedOpen by mutableStateOf(false)
     /** This phone seems to lack the AirDrop link; see [QuickShare.reachesIphones]. */
-    private var unsupported by mutableStateOf(false)
+    private var warning by mutableStateOf<Int?>(null)
     private var tileAdded by mutableStateOf(false)
 
     /** e.g. "0.1.0 (1)"; read once, not in the middle of a slide. */
@@ -173,7 +173,7 @@ class MainActivity : ComponentActivity() {
                             stepNumber = if (preview != null) preview.ordinal + 1 else total - pending.size + 1,
                             stepCount = if (preview != null) SetupStep.entries.size else total,
                             linkCommand = LinkAccess.command(this@MainActivity),
-                            unsupported = unsupported,
+                            warning = warning,
                             onGrantOverlay = {
                                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
                             },
@@ -313,7 +313,11 @@ class MainActivity : ComponentActivity() {
         canOverlay = Settings.canDrawOverlays(this)
         linkGranted = LinkAccess.granted(this)
         tileAdded = NameDropTile.isAdded(this)
-        unsupported = previewUnsupported || !QuickShare.reachesIphones(this)
+        warning = when {
+            previewUnsupported || !QuickShare.reachesIphones(this) -> R.string.link_unsupported
+            adapter?.let(EcpPoller::isSupported) == false -> R.string.nfc_unsupported
+            else -> null
+        }
         val a = adapter
         nfcStatus = when {
             a == null || !packageManager.hasSystemFeature("android.hardware.nfc.hce") -> NfcStatus.MISSING
@@ -399,7 +403,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 // The header says it, unless the phone looks unable to reach an iPhone.
-                NfcStatus.READY -> if (unsupported) Hint(stringResource(R.string.link_unsupported))
+                NfcStatus.READY -> warning?.let { Hint(stringResource(it)) }
             }
             if (showDetails) {
                 Section(header = stringResource(R.string.details_title)) {
