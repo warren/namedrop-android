@@ -58,6 +58,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import io.github.warren.namedrop.AppLog
 import io.github.warren.namedrop.R
 import io.github.warren.namedrop.mycard.ContactCard.Label
+import io.github.warren.namedrop.poster.PosterThumbnail
 import io.github.warren.namedrop.ui.Avatar
 import io.github.warren.namedrop.ui.PencilIcon
 import io.github.warren.namedrop.ui.EditCircle
@@ -161,8 +164,13 @@ private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onCl
                 cancel = stringResource(R.string.mycard_cancel),
                 onCancel = { sheet.closeThen(scope, onClose) },
                 confirm = stringResource(R.string.mycard_save),
-                confirmEnabled = built.isComplete,
-                onConfirm = { sheet.closeThen(scope) { onSave(built) } },
+                confirmEnabled = built.isComplete && !state.makingPoster,
+                onConfirm = {
+                    sheet.closeThen(scope) {
+                        if (state.poster !== MyPoster.current.value) MyPoster.save(context, state.poster)
+                        onSave(built)
+                    }
+                },
             )
             Column(
                 Modifier.verticalScroll(rememberScrollState()).imePadding().padding(top = 8.dp, bottom = 32.dp),
@@ -338,6 +346,9 @@ class CardEditorState(initial: ContactCard?) {
     val socials = mutableStateListOf<SocialEntry>().apply { addAll(initial?.socials?.map { SocialEntry(it.service, it.user) }.orEmpty()) }
     val note = TextFieldState(initial?.note.orEmpty())
     var photo by mutableStateOf(initial?.photo)
+    var poster by mutableStateOf(MyPoster.current.value)
+    /** A poster is being made: Save waits for it. */
+    var makingPoster by mutableStateOf(false)
 
     fun build(): ContactCard {
         fun text(t: TextFieldState) = t.text.toString().trim()
@@ -406,7 +417,10 @@ private fun MenuPill(text: String, vararg items: Pair<String, () -> Unit>) {
 @Composable
 private fun CardEditor(state: CardEditorState, imports: Imports) {
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        PhotoPicker(state)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            PhotoPicker(state, Modifier.weight(1f))
+            PosterPicker(state, Modifier.weight(1f))
+        }
         NameSection(state)
         LabeledList(
             state.phones, Label.PHONE, stringResource(R.string.mycard_add_phone), stringResource(R.string.mycard_phone),
@@ -491,7 +505,7 @@ private fun ServiceList(
 }
 
 @Composable
-private fun PhotoPicker(state: CardEditorState) {
+private fun PhotoPicker(state: CardEditorState, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val failed = stringResource(R.string.mycard_photo_failed)
@@ -521,22 +535,96 @@ private fun PhotoPicker(state: CardEditorState) {
         )
     }
     val open = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Avatar(state.build().fullName, state.photo, 120.dp, Modifier.clickable(onClick = open))
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(
-                stringResource(if (state.photo == null) R.string.mycard_add_photo else R.string.mycard_edit_photo),
-                style = Ios.type.subheadline.copy(fontWeight = FontWeight.SemiBold),
-                color = Ios.colors.tint,
-                modifier = Modifier.clickable(onClick = open),
-            )
-            if (state.photo != null) {
-                Text(
-                    stringResource(R.string.mycard_remove_photo),
-                    style = Ios.type.subheadline,
-                    color = Ios.colors.destructive,
-                    modifier = Modifier.clickable { state.photo = null },
-                )
+    Picture(
+        modifier,
+        add = stringResource(if (state.photo == null) R.string.mycard_add_photo else R.string.mycard_edit_photo),
+        onAdd = open,
+        remove = stringResource(R.string.mycard_remove_photo),
+        onRemove = if (state.photo != null) ({ state.photo = null }) else null,
+    ) {
+        Avatar(state.build().fullName, state.photo, PICTURE_HEIGHT, Modifier.clickable(onClick = open))
+    }
+}
+
+/** The photo and the poster stand side by side, equally tall. */
+private val PICTURE_HEIGHT = 120.dp
+
+/** A picture on the card with its links under it: add or replace, then remove if there's one. */
+@Composable
+private fun Picture(
+    modifier: Modifier,
+    add: String,
+    onAdd: () -> Unit,
+    remove: String,
+    onRemove: (() -> Unit)?,
+    picture: @Composable () -> Unit,
+) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    picture()
+    Text(
+        add,
+        style = Ios.type.subheadline.copy(fontWeight = FontWeight.SemiBold),
+        color = Ios.colors.tint,
+        modifier = Modifier.clickable(onClick = onAdd),
+    )
+    if (onRemove != null) {
+        Text(remove, style = Ios.type.subheadline, color = Ios.colors.destructive, modifier = Modifier.clickable(onClick = onRemove))
+    }
+}
+
+/** Your Contact Poster: pick a photo and place it, or remove it. Saved with the card. */
+@Composable
+private fun PosterPicker(state: CardEditorState, modifier: Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val failed = stringResource(R.string.mycard_photo_failed)
+    fun failed(e: Throwable) {
+        AppLog.e("couldn't make a poster of that photo", e)
+        Toast.makeText(context, failed, Toast.LENGTH_LONG).show()
+    }
+    var cropping by remember { mutableStateOf<Bitmap?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            withContext(Dispatchers.Default) { runCatching { Photos.decodeToFill(context, uri, MyPoster.WIDTH, MyPoster.HEIGHT) } }
+                .onSuccess { cropping = it }
+                .onFailure(::failed)
+        }
+    }
+    cropping?.let { bitmap ->
+        PhotoCropper(
+            bitmap,
+            posterName = state.build().fullName,
+            onChoose = { crop ->
+                cropping = null
+                state.makingPoster = true
+                scope.launch {
+                    runCatching { MyPoster.make(context, bitmap, crop) }
+                        .onSuccess { state.poster = it; AppLog.i("poster set (${it.lines.length} B)") }
+                        .onFailure(::failed)
+                    state.makingPoster = false
+                }
+            },
+            onCancel = { cropping = null },
+        )
+    }
+    val poster = state.poster
+    val open = { if (!state.makingPoster) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    Picture(
+        modifier,
+        add = stringResource(if (poster == null) R.string.mycard_add_poster else R.string.mycard_edit_poster),
+        onAdd = open,
+        remove = stringResource(R.string.mycard_remove_poster),
+        onRemove = if (poster != null && !state.makingPoster) ({ state.poster = null }) else null,
+    ) {
+        val width = PICTURE_HEIGHT * MyPoster.WIDTH / MyPoster.HEIGHT
+        Box(
+            Modifier.size(width, PICTURE_HEIGHT).clip(RoundedCornerShape(10.dp)).background(Ios.colors.fill).clickable(onClick = open),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (poster != null) PosterThumbnail(poster.poster, width)
+            when {
+                state.makingPoster -> CircularProgressIndicator(Modifier.size(22.dp), color = Ios.colors.label, strokeWidth = 2.dp)
+                poster == null -> EditCircle(add = true)
             }
         }
     }

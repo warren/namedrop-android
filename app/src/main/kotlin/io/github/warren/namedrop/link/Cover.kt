@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -90,6 +91,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.warren.namedrop.R
 import io.github.warren.namedrop.mycard.ContactCard
 import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.MyPoster
 import io.github.warren.namedrop.mycard.PhoneFormat
 import io.github.warren.namedrop.mycard.ShareChoice
 import io.github.warren.namedrop.poster.Poster
@@ -296,6 +298,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     @Composable
     private fun Screen(scrim: Float) {
         val me by MyCard.card.collectAsState()
+        val myPoster by MyPoster.current.collectAsState()
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = scrim))) {
             // Placed by share of the screen, as measured on an iPhone: title at 10.5 %, photo (60 % of
             // the width) from 22 %, the name well below it, the buttons ending 8 % above the bottom.
@@ -315,8 +318,16 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 val travel = LocalWindowInfo.current.containerSize.height * 0.75f
                 // Their Contact Poster, if they have one, fills the screen behind everything, as on the iPhone.
                 other?.poster?.let { poster ->
-                    PosterBackdrop(poster, other.name, Modifier.graphicsLayer { alpha = arrive.value })
+                    PosterFace(poster, other.name, Modifier.graphicsLayer { alpha = arrive.value })
                 }
+                val leaving = Modifier.graphicsLayer {
+                    translationY = -travel * leave.value
+                    alpha = 1f - leave.value
+                    val r = 40.dp.toPx() * leave.value
+                    renderEffect = if (r > 0f) BlurEffect(r, r) else null
+                }
+                // Ours fills it until then.
+                if (card != null) myPoster?.let { PosterFace(it.poster, card.fullName, leaving) }
                 val titleStyle = Ios.type.headline.copy(fontSize = 20.sp)
                 val titleAt = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f)
                 when {
@@ -364,12 +375,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                         card.fullName,
                         card.photo,
                         { SharedLine(ShareChoice.apply(card, leftOut), enabled = asking) { picking = true } },
-                        Modifier.graphicsLayer {
-                            translationY = -travel * leave.value
-                            alpha = 1f - leave.value
-                            val r = 40.dp.toPx() * leave.value
-                            renderEffect = if (r > 0f) BlurEffect(r, r) else null
-                        },
+                        leaving,
+                        face = myPoster == null,
                     )
                 }
                 if (other != null) {
@@ -426,6 +433,13 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
             }
         }
     }
+}
+
+/** A poster filling the screen, darkened toward the bottom so the line and buttons over it stay readable. */
+@Composable
+private fun PosterFace(poster: Poster, name: String, modifier: Modifier) = Box(modifier.fillMaxSize()) {
+    PosterBackdrop(poster, name)
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
 }
 
 /** The name as the iPhone shows it: very large and bold, on up to two lines, smaller only if it won't fit. */

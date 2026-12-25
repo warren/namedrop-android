@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private var previewStep by mutableStateOf<SetupStep?>(null) // debug builds: show one setup step
     private var previewUnsupported = false // debug builds: show the unsupported phone line
     private var debugCrop by mutableStateOf<android.graphics.Bitmap?>(null) // debug builds: the crop screen on a test image
+    private var debugCropPoster = false
     private val uiPrefs by lazy { getSharedPreferences(PREFS_UI, MODE_PRIVATE) }
     /** Status rows and the log. Hidden by default; a switch in Settings shows them. */
     private var showDetails by mutableStateOf(false)
@@ -240,7 +241,19 @@ class MainActivity : ComponentActivity() {
                 debugCrop?.let { bmp ->
                     io.github.warren.namedrop.mycard.PhotoCropper(
                         bmp,
-                        onChoose = { AppLog.i("debug: crop $it"); debugCrop = null },
+                        posterName = if (debugCropPoster) "Ada Lovelace" else null,
+                        onChoose = { crop ->
+                            AppLog.i("debug: crop $crop"); debugCrop = null
+                            if (debugCropPoster) kotlin.concurrent.thread(name = "debug-poster") {
+                                val start = System.nanoTime()
+                                runCatching { kotlinx.coroutines.runBlocking { io.github.warren.namedrop.mycard.MyPoster.make(this@MainActivity, bmp, crop) } }
+                                    .onSuccess {
+                                        io.github.warren.namedrop.mycard.MyPoster.preview(it)
+                                        AppLog.i("debug: poster made in ${(System.nanoTime() - start) / 1_000_000} ms, ${it.lines.length} B")
+                                    }
+                                    .onFailure { AppLog.e("debug: poster failed", it) }
+                            }
+                        },
                         onCancel = { debugCrop = null },
                     )
                 }
@@ -276,7 +289,11 @@ class MainActivity : ComponentActivity() {
             )
             ACTION_DEBUG_HAPTIC -> android.os.Handler(mainLooper).postDelayed({ TouchHaptic.play(this) }, 4_000) // background it meanwhile
             // The crop screen on a generated image, so it can be checked without anyone's photos.
-            ACTION_DEBUG_CROP -> debugCrop = io.github.warren.namedrop.mycard.TestCard.testBitmap()
+            // --ez poster true: as a poster, used until the app restarts
+            ACTION_DEBUG_CROP -> {
+                debugCropPoster = intent.getBooleanExtra("poster", false)
+                debugCrop = io.github.warren.namedrop.mycard.TestCard.testBitmap()
+            }
             // --ez on true|false: keep the iPhone the card, so every bump tests our reader role
             // --ez on true|false: send our card with every contact field and a photo (field test)
             ACTION_DEBUG_TEST_CARD -> {

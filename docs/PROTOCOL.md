@@ -447,6 +447,12 @@ head can overlap it).
 - **An iPhone accepts a poster from us.** Sending an iPhone's own `X-WALLPAPER` back inside our
   card (a debug test) made that iPhone show it for our contact. A poster bigger than a few hundred
   KB needs the link held open until it has arrived (5.2).
+- **It also accepts one made from scratch** (tested 2026-12-24, `PosterMaker`). Enough for it:
+  `manifest.plist`, the small `com.apple.posterkit.provider.*` archives, `titleStyleConfiguration.plist`, `ConfigurationModel.plist`, `style.plist`,
+  `Contents.json` with only the `background` and `background-backfill` layers (`depthEnabled` false),
+  and those two images. No cut-out, no `input.segmentation`, no home-screen settings. HEIC made by
+  Android's own encoder is fine, but check it: the Pixel 10's sometimes leaves a dark patch in a
+  smooth area, depending on the size and quality.
 
 ### 4.7 Saving a poster on Android: the Google calling card
 

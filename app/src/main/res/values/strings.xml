@@ -61,6 +61,10 @@
     <string name="mycard_company">Company</string>
     <string name="mycard_add_photo">Add Photo</string>
     <string name="mycard_crop">Crop Photo</string>
+    <string name="mycard_add_poster">Add Poster</string>
+    <string name="mycard_edit_poster">Replace Poster</string>
+    <string name="mycard_remove_poster">Remove Poster</string>
+    <string name="mycard_crop_poster">Crop Poster</string>
     <string name="mycard_choose">Choose</string>
     <string name="mycard_my_info">Import from My Info</string>
     <string name="mycard_no_info">Your info card in Contacts is empty.</string>
@@ -80,7 +84,7 @@
     <string name="review_address">Address</string>
     <string name="review_birthday">Birthday</string>
     <string name="mycard_contact_failed">Couldn\'t read that contact.</string>
-    <string name="mycard_edit_photo">Edit Photo</string>
+    <string name="mycard_edit_photo">Replace Photo</string>
     <string name="mycard_remove_photo">Remove Photo</string>
     <string name="mycard_photo_failed">Couldn\'t open that photo.</string>
     <string name="mycard_add_phone">add phone</string>

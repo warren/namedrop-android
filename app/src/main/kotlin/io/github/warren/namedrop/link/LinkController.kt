@@ -21,6 +21,7 @@ import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.Identity
 import io.github.warren.namedrop.mycard.ContactCard
 import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.MyPoster
 import io.github.warren.namedrop.mycard.PosterEcho
 import io.github.warren.namedrop.mycard.ShareChoice
 import io.github.warren.namedrop.mycard.TestCard
@@ -432,7 +433,10 @@ object LinkController {
 
     /** Our card as it goes out: only the numbers and emails picked in "Information to Share". */
     /** Our card with only the numbers and emails the user chose on the cover. */
-    private fun shareCard(leftOut: Set<String>): OurCard? = MyCard.card.value?.let { ShareChoice.apply(it, leftOut) }?.toOurCard()
+    private fun shareCard(leftOut: Set<String>): OurCard? {
+        val card = MyCard.card.value?.let { ShareChoice.apply(it, leftOut) }?.toOurCard() ?: return null
+        return MyPoster.current.value?.addTo(card) ?: card
+    }
 
     /**
      * No words: their card (or ours, if they chose Receive Only) says how it went. If both chose

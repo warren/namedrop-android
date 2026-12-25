@@ -20,12 +20,18 @@ object CallingCard {
     private const val QUALITY = 88
 
     /** The poster flattened to a phone-shaped JPEG, or null if its layers don't decode. */
-    fun jpeg(poster: Poster, width: Int = WIDTH): ByteArray? {
+    fun jpeg(poster: Poster, width: Int = WIDTH): ByteArray? = runCatching {
+        val flat = flatten(poster, width)
+        ByteArrayOutputStream().also { flat.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }.toByteArray().also { flat.recycle() }
+    }.getOrNull()
+
+    /** The poster's layers as one picture, [width] px wide. Throws if one doesn't decode. */
+    fun flatten(poster: Poster, width: Int): Bitmap {
         val v = poster.visible
         val height = (width * v.h / v.w).roundToInt()
-        if (poster.layers.isEmpty() || height <= 0) return null
+        require(poster.layers.isNotEmpty() && height > 0)
         val out = createBitmap(width, height)
-        return try {
+        try {
             val canvas = Canvas(out)
             // Background, then the subject over it. The layer images are the visible part exactly.
             for (layer in poster.layers) {
@@ -36,11 +42,10 @@ object CallingCard {
                 canvas.drawBitmap(bmp, null, Rect(0, 0, width, height), null)
                 bmp.recycle()
             }
-            ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }.toByteArray()
-        } catch (_: Exception) {
-            null
-        } finally {
+            return out
+        } catch (e: Exception) {
             out.recycle()
+            throw e
         }
     }
 

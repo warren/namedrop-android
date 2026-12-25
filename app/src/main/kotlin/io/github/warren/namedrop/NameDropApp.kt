@@ -5,6 +5,7 @@ import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.IdentityStore
 import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.MyPoster
 import io.github.warren.namedrop.mycard.PhoneFormat
 import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.ui.theme.InterfaceColor
@@ -18,6 +19,7 @@ class NameDropApp : Application() {
         InterfaceColor.load(this)
         PhoneFormat.init(this)
         MyCard.load(this)
+        MyPoster.load(this)
         NfcState.init(this, identity)
         // Debug builds: keep the iPhone's requests as files (Contact Poster research).
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {

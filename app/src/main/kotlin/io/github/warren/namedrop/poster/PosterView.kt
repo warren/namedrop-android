@@ -3,6 +3,7 @@ package io.github.warren.namedrop.poster
 import android.graphics.ImageDecoder
 import android.graphics.Rect as AndroidRect
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
@@ -60,21 +62,36 @@ fun PosterBackdrop(poster: Poster, name: String, modifier: Modifier = Modifier) 
                 Modifier.offset { IntOffset(t.left, t.top) }.size(t.width().toDp(), t.height().toDp()),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(
-                    name,
-                    style = Ios.type.largeTitle.copy(
-                        fontWeight = FontWeight(poster.titleWeight),
-                        color = color,
-                        textAlign = TextAlign.Center,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = (t.height() * 0.9f).toSp(), stepSize = 2.sp),
-                )
+                PosterName(name, t.height().toDp(), poster.titleWeight, color)
             }
         }
         Layers(front)
     }
+}
+
+/** The name on a poster, as large as fits its area, [height] tall. */
+@Composable
+fun PosterName(name: String, height: Dp, weight: Int = 510, color: Color = Color.White) {
+    val largest = with(LocalDensity.current) { (height * 0.9f).toSp() }
+    BasicText(
+        name,
+        style = Ios.type.largeTitle.copy(fontWeight = FontWeight(weight), color = color, textAlign = TextAlign.Center),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        // The smallest size has to stay below the largest, in a small preview too.
+        autoSize = TextAutoSize.StepBased(minFontSize = minOf(20f, largest.value / 2).sp, maxFontSize = largest, stepSize = 1.sp),
+    )
+}
+
+/** Just the poster's photo, [width] wide, for a small preview. */
+@Composable
+fun PosterThumbnail(poster: Poster, width: Dp, modifier: Modifier = Modifier) {
+    val height = width * (poster.visible.h / poster.visible.w).toFloat()
+    val px = with(LocalDensity.current) { width.roundToPx() }
+    val image by produceState<ImageBitmap?>(null, poster, px) {
+        value = withContext(Dispatchers.Default) { runCatching { CallingCard.flatten(poster, px).asImageBitmap() }.getOrNull() }
+    }
+    Box(modifier.size(width, height)) { image?.let { Image(it, contentDescription = null, Modifier.fillMaxSize()) } }
 }
 
 @Composable

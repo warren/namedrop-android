@@ -41,6 +41,7 @@ android {
 dependencies {
     implementation(project(":third_party:flupke"))
     implementation(libs.androidx.core)
+    implementation(libs.androidx.heifwriter)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

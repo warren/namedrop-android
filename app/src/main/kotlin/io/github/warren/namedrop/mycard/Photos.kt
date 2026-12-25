@@ -10,14 +10,26 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /** Contact photos: a square JPEG, about the size an iPhone sends. */
 object Photos {
     private const val SIDE = 600
     private const val QUALITY = 85
+    private const val MAX_PIXELS = 20e6 // a bitmap over 100 MB can't be drawn
 
     /** Decodes [uri] (from the photo picker), shrunk so the short side stays at least twice [SIDE] px, for cropping. */
     fun decode(context: Context, uri: Uri): Bitmap = decode(ImageDecoder.createSource(context.contentResolver, uri))
+
+    /** Decodes [uri] for a poster: up to 1.5 times what filling a [width] x [height] screen takes, to leave room to zoom. */
+    fun decodeToFill(context: Context, uri: Uri, width: Int, height: Int): Bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val w = info.size.width.toDouble()
+            val h = info.size.height.toDouble()
+            val scale = minOf(1.0, 1.5 * max(width / w, height / h), sqrt(MAX_PIXELS / (w * h)))
+            if (scale < 1) decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+        }
 
     /** Decodes, crops the middle square and scales to [SIDE] px (an imported contact's photo, say). */
     fun squareJpeg(image: ByteArray): ByteArray = jpeg(decode(ImageDecoder.createSource(ByteBuffer.wrap(image))))
