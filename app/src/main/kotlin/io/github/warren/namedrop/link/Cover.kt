@@ -462,7 +462,7 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = t
     val first = values.firstOrNull()?.let(::shownValue) ?: return
     // Ours says what kinds go ("Phone & Email"), as the iPhone does; theirs shows their number.
     val kinds = ShareChoice.kinds(values).map { kindName(it) }
-    val lineStyle = Ios.type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    val lineStyle = Ios.type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     Row(
         Modifier.clip(RoundedCornerShape(50))
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
@@ -505,7 +505,7 @@ private fun WhitePill(text: String, modifier: Modifier = Modifier, onClick: () -
         modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Color.White).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Ios.type.body.copy(fontWeight = FontWeight.Medium), color = Color.Black)
+        Text(text, style = Ios.type.body.copy(fontWeight = FontWeight.SemiBold), color = Color.Black)
     }
 }
 
