@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -71,6 +73,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Ready before "Recently received contacts" is tapped, so it opens filled in.
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { ReceivedList.load(context) }
     Column(
         modifier.fillMaxSize().background(Ios.colors.groupedBackground).systemBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(24.dp),

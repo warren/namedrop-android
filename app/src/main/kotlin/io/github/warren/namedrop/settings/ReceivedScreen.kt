@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -30,7 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.warren.namedrop.R
 import io.github.warren.namedrop.airdrop.ReceivedCards
-import io.github.warren.namedrop.mycard.VCard
 import io.github.warren.namedrop.poster.Poster
 import io.github.warren.namedrop.poster.PosterBackdrop
 import androidx.activity.compose.BackHandler
@@ -38,9 +39,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
 import io.github.warren.namedrop.ui.Avatar
-import io.github.warren.namedrop.ui.smallPhoto
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
 import io.github.warren.namedrop.ui.LargeTitle
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
@@ -56,30 +54,17 @@ import java.io.File
  */
 @Composable
 fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {
-    class Row(val file: File, val name: String, val photo: ImageBitmap?, val hasPoster: Boolean)
-    var showing by remember { mutableStateOf<Row?>(null) }
+    var showing by remember { mutableStateOf<ReceivedList.Row?>(null) }
     val context = LocalContext.current
-    val avatarPx = with(LocalDensity.current) { 44.dp.roundToPx() }
-    var cleared by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
-    val loaded by produceState<List<Row>?>(null) {
-        value = withContext(Dispatchers.IO) {
-            ReceivedCards.all(context).map { f ->
-                val bytes = runCatching { f.readBytes() }.getOrNull()
-                // Without its poster, most of a 4 MB card, there's little to read.
-                val plain = bytes?.let(Poster::withoutPoster)
-                val card = (plain ?: bytes)?.let { runCatching { VCard.read(it) }.getOrNull() }
-                // Photos decoded here, small, so the list's first frame (mid-slide) stays cheap.
-                Row(f, card?.fullName?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension.substringAfter('-'), card?.photo?.let { smallPhoto(it, avatarPx) }, hasPoster = plain != null)
-            }
-        }
-    }
+    val rows by ReceivedList.rows.collectAsState()
+    // Settings has loaded them already; this picks up a card that came since.
+    LaunchedEffect(Unit) { ReceivedList.load(context) }
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().background(Ios.colors.groupedBackground).systemBarsPadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            val rows = if (cleared) emptyList() else loaded
             LargeTitle(
                 stringResource(R.string.received_title),
                 leading = { BackButton(stringResource(R.string.settings), onBack) },
@@ -100,19 +85,18 @@ fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {
                     title = { Text(stringResource(R.string.received_clear_title)) },
                     confirmButton = {
                         TextButton(onClick = {
-                            ReceivedCards.clear(context)
-                            cleared = true
+                            ReceivedList.clear(context)
                             confirming = false
                         }) { Text(stringResource(R.string.received_clear_all), color = Ios.colors.destructive) }
                     },
                     dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.mycard_cancel)) } },
                 )
             }
-            if (rows == null) {
+            val list = rows
+            if (list == null) {
                 Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { Spinner(Ios.colors.secondaryLabel, 28.dp) }
                 return@Column
             }
-            val list = rows
             if (list.isEmpty()) {
                 Text(
                     stringResource(R.string.received_none),
@@ -127,7 +111,7 @@ fun ReceivedScreen(onOpen: (File) -> Unit, onBack: () -> Unit) {
             Section(Modifier.padding(bottom = 16.dp), footer = stringResource(R.string.received_max, ReceivedCards.KEEP)) {
                 list.forEachIndexed { i, r ->
                     SectionRow(divider = i < list.lastIndex, onClick = { if (r.hasPoster) showing = r else onOpen(r.file) }) {
-                        Avatar(r.name, r.photo, 44.dp)
+                        Avatar(r.name, r.photo, ReceivedList.AVATAR_DP.dp)
                         Column(Modifier.weight(1f)) {
                             Text(r.name, style = Ios.type.headline, color = Ios.colors.label)
                             Text(
