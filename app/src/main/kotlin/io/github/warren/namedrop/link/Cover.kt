@@ -557,7 +557,7 @@ private fun SharePicker(card: ContactCard, leftOut: Set<String>, onSave: (Set<St
                         .clickable(enabled = canSave, role = Role.Button) { onSave(out) }
                         .padding(horizontal = 16.dp, vertical = 7.dp),
                 ) {
-                    Text(stringResource(R.string.cover_save), style = Ios.type.headline, color = if (canSave) Color.White else Ios.colors.tertiaryLabel)
+                    Text(stringResource(R.string.cover_save), style = Ios.type.headline, color = if (canSave) Ios.colors.onTint else Ios.colors.tertiaryLabel)
                 }
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {

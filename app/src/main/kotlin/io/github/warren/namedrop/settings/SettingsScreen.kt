@@ -16,12 +16,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import io.github.warren.namedrop.ui.CheckCircle
 import io.github.warren.namedrop.ui.Chevron
 import io.github.warren.namedrop.ui.IosSwitch
 import io.github.warren.namedrop.ui.LargeTitle
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
 import io.github.warren.namedrop.ui.ValueRow
+import io.github.warren.namedrop.ui.theme.InterfaceColor
 import io.github.warren.namedrop.ui.theme.Ios
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +57,8 @@ fun SettingsScreen(
     onRipple: (Boolean) -> Unit,
     vibrate: Boolean,
     onVibrate: (Boolean) -> Unit,
+    color: InterfaceColor,
+    onColor: (InterfaceColor) -> Unit,
     showDetails: Boolean,
     onShowDetails: (Boolean) -> Unit,
     /** e.g. "0.1.0 (1)". */
@@ -75,10 +88,11 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_ripple), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
                 IosSwitch(checked = ripple, onCheckedChange = onRipple)
             }
-            SectionRow {
+            SectionRow(divider = true) {
                 Text(stringResource(R.string.settings_vibrate), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
                 IosSwitch(checked = vibrate, onCheckedChange = onVibrate)
             }
+            ColorRow(color, onColor)
         }
         if (!tileAdded) Section {
             SectionRow(onClick = onAddTile) {
@@ -97,6 +111,37 @@ fun SettingsScreen(
         }
     }
 }
+
+/** "Interface color": the current colour, and a menu of the others. */
+@Composable
+private fun ColorRow(current: InterfaceColor, onPick: (InterfaceColor) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    SectionRow(onClick = { open = true }) {
+        Text(stringResource(R.string.settings_color), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+        // The menu hangs from the value, at the right edge.
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ColorDot(current)
+                Text(stringResource(current.label), style = Ios.type.body, color = Ios.colors.secondaryLabel)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for (c in InterfaceColor.entries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(c.label), style = Ios.type.body) },
+                        leadingIcon = { ColorDot(c) },
+                        trailingIcon = { if (c == current) CheckCircle(checked = true) },
+                        onClick = { open = false; onPick(c) },
+                    )
+                }
+            }
+        }
+        Chevron()
+    }
+}
+
+@Composable
+private fun ColorDot(color: InterfaceColor) =
+    Box(Modifier.size(16.dp).background(if (isSystemInDarkTheme()) color.dark else color.light, CircleShape))
 
 /** iOS back button: a chevron and the previous screen's title, in the tint colour. */
 @Composable

@@ -14,6 +14,14 @@
     <string name="settings_effects">UI effects</string>
     <string name="settings_ripple">Enable ripple animation</string>
     <string name="settings_vibrate">Enable vibrate on contact</string>
+    <string name="settings_color">Interface color</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_green">Green</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
     <string name="settings_details">Show debug logs</string>
     <string name="settings_add_tile">Add Quick Settings tile</string>
     <string name="settings_version">Version</string>

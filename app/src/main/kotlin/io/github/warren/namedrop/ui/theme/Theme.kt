@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
@@ -34,12 +35,16 @@ data class Palette(
     val secondaryLabel: Color,
     val tertiaryLabel: Color,
     val separator: Color,
+    /** Buttons and links: the user's [InterfaceColor]. */
     val tint: Color,
     val destructive: Color,
     val success: Color,
     /** Unselected switch track, field fills. */
     val fill: Color,
-)
+) {
+    /** Text and ticks on [tint]: white, or black on a colour as bright as yellow. */
+    val onTint: Color get() = if (tint.luminance() > 0.6f) Color.Black else Color.White
+}
 
 private val Light = Palette(
     groupedBackground = Color(0xFFF2F2F7),
@@ -48,7 +53,7 @@ private val Light = Palette(
     secondaryLabel = Color(0x993C3C43),
     tertiaryLabel = Color(0x4D3C3C43),
     separator = Color(0x4A3C3C43),
-    tint = Color(0xFF007AFF),
+    tint = InterfaceColor.BLUE.light,
     destructive = Color(0xFFFF3B30),
     success = Color(0xFF34C759),
     fill = Color(0x29787880),
@@ -61,7 +66,7 @@ private val Dark = Palette(
     secondaryLabel = Color(0x99EBEBF5),
     tertiaryLabel = Color(0x4DEBEBF5),
     separator = Color(0x99545458),
-    tint = Color(0xFF0A84FF),
+    tint = InterfaceColor.BLUE.dark,
     destructive = Color(0xFFFF453A),
     success = Color(0xFF30D158),
     fill = Color(0x5C787880),
@@ -125,7 +130,7 @@ private val LocalTextStyles = staticCompositionLocalOf { Styles }
 @Composable
 fun SheetColors(content: @Composable () -> Unit) {
     val p = LocalPalette.current
-    val sheet = if (p == Dark) p.copy(groupedBackground = p.rowBackground, rowBackground = Color(0xFF2C2C2E)) else p
+    val sheet = if (p.groupedBackground == Dark.groupedBackground) p.copy(groupedBackground = p.rowBackground, rowBackground = Color(0xFF2C2C2E)) else p
     CompositionLocalProvider(LocalPalette provides sheet, content = content)
 }
 
@@ -139,11 +144,12 @@ fun NameDropTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val p = if (darkTheme) Dark else Light
+    val color = InterfaceColor.current
+    val p = if (darkTheme) Dark.copy(tint = color.dark) else Light.copy(tint = color.light)
     // Material components that remain (text fields' cursor, dialogs) pick up the same colours.
     val scheme = (if (darkTheme) darkColorScheme() else lightColorScheme()).copy(
         primary = p.tint,
-        onPrimary = Color.White,
+        onPrimary = p.onTint,
         background = p.groupedBackground,
         onBackground = p.label,
         surface = p.groupedBackground,

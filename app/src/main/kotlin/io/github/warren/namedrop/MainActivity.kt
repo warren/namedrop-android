@@ -91,6 +91,7 @@ import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.nfc.SnapCardService
 import io.github.warren.namedrop.nfc.TouchHaptic
 import io.github.warren.namedrop.snap.SnapCard
+import io.github.warren.namedrop.ui.theme.InterfaceColor
 import io.github.warren.namedrop.ui.theme.NameDropTheme
 
 class MainActivity : ComponentActivity() {
@@ -214,6 +215,8 @@ class MainActivity : ComponentActivity() {
                                     TouchHaptic.setOn(this@MainActivity, it)
                                     if (it) TouchHaptic.play(this@MainActivity) // what it feels like
                                 },
+                                color = InterfaceColor.current,
+                                onColor = { InterfaceColor.choose(this@MainActivity, it) },
                                 showDetails = showDetails,
                                 version = version,
                                 // Opens the browser; the app itself goes online for nothing but the AirDrop link.

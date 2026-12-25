@@ -7,6 +7,7 @@ import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.PhoneFormat
 import io.github.warren.namedrop.nfc.NfcState
+import io.github.warren.namedrop.ui.theme.InterfaceColor
 
 class NameDropApp : Application() {
     override fun onCreate() {
@@ -14,6 +15,7 @@ class NameDropApp : Application() {
         // Runs before the HCE service can be created, so the card is ready for the first SELECT.
         val identity = IdentityStore.loadOrCreate(this)
         LinkController.init(this, identity)
+        InterfaceColor.load(this)
         PhoneFormat.init(this)
         MyCard.load(this)
         NfcState.init(this, identity)

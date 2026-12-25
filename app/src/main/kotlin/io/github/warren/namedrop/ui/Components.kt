@@ -185,6 +185,7 @@ fun Chevron() {
 @Composable
 fun CheckCircle(checked: Boolean, dimmed: Boolean = false) {
     val tint = if (dimmed) Ios.colors.tertiaryLabel else Ios.colors.tint
+    val tickColor = if (dimmed) Color.White else Ios.colors.onTint
     val ring = Ios.colors.tertiaryLabel
     Canvas(Modifier.size(22.dp)) {
         if (checked) {
@@ -195,7 +196,7 @@ fun CheckCircle(checked: Boolean, dimmed: Boolean = false) {
                 lineTo(w * 0.44f, w * 0.67f)
                 lineTo(w * 0.72f, w * 0.36f)
             }
-            drawPath(tick, Color.White, style = Stroke(w * 0.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(tick, tickColor, style = Stroke(w * 0.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         } else {
             drawCircle(ring, radius = size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
         }
@@ -268,7 +269,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Ios.type.headline, color = if (filled) Color.White else tint)
+        Text(text, style = Ios.type.headline, color = if (filled) Ios.colors.onTint else tint)
     }
 }
 
