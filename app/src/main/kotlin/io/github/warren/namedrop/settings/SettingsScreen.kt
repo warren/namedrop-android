@@ -48,14 +48,11 @@ fun SettingsScreen(
     onVibrate: (Boolean) -> Unit,
     showDetails: Boolean,
     onShowDetails: (Boolean) -> Unit,
-    /** The two one-time setup steps, checked each time the app comes to the front. */
-    linkGranted: Boolean,
-    canOverlay: Boolean,
     /** e.g. "0.1.0 (1)". */
     version: String,
     onOpenSource: () -> Unit,
     onOpenReceived: () -> Unit,
-    /** The Quick Settings tile is in place; if not, its row offers the system's "Add tile" prompt. */
+    /** The Quick Settings tile is in place. Until then a row offers the system's "Add tile" prompt. */
     tileAdded: Boolean,
     onAddTile: () -> Unit,
     onBack: () -> Unit,
@@ -83,16 +80,9 @@ fun SettingsScreen(
                 IosSwitch(checked = vibrate, onCheckedChange = onVibrate)
             }
         }
-        Section(header = stringResource(R.string.settings_setup)) {
-            SetupRow(stringResource(R.string.settings_link), linkGranted, divider = true)
-            SetupRow(stringResource(R.string.settings_overlay), canOverlay, divider = true)
-            if (tileAdded) {
-                ValueRow(stringResource(R.string.settings_tile), stringResource(R.string.settings_on), valueColor = Ios.colors.success)
-            } else {
-                SectionRow(onClick = onAddTile) {
-                    Text(stringResource(R.string.settings_tile), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.settings_tile_add), style = Ios.type.body, color = Ios.colors.tint)
-                }
+        if (!tileAdded) Section {
+            SectionRow(onClick = onAddTile) {
+                Text(stringResource(R.string.settings_add_tile), style = Ios.type.body, color = Ios.colors.tint, modifier = Modifier.weight(1f))
             }
         }
         Section(header = stringResource(R.string.settings_developer)) {
@@ -118,15 +108,6 @@ internal fun BackButton(title: String, onBack: () -> Unit) = Row(
     CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) { BackIcon(stringResource(R.string.settings_back)) }
     Text(title, style = Ios.type.body, color = Ios.colors.tint)
 }
-
-/** A setup step and whether it's done: green "On", or red "Needs setup". */
-@Composable
-private fun SetupRow(label: String, ok: Boolean, divider: Boolean = false) = ValueRow(
-    label,
-    stringResource(if (ok) R.string.settings_on else R.string.settings_needs_setup),
-    divider = divider,
-    valueColor = if (ok) Ios.colors.success else Ios.colors.destructive,
-)
 
 /** A gear, drawn here so the app needs no icon library. */
 @Composable

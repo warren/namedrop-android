@@ -215,8 +215,6 @@ class MainActivity : ComponentActivity() {
                                     if (it) TouchHaptic.play(this@MainActivity) // what it feels like
                                 },
                                 showDetails = showDetails,
-                                linkGranted = linkGranted,
-                                canOverlay = canOverlay,
                                 version = version,
                                 // Opens the browser; the app itself goes online for nothing but the AirDrop link.
                                 onOpenSource = { startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())) },

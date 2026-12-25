@@ -15,13 +15,7 @@
     <string name="settings_ripple">Enable ripple animation</string>
     <string name="settings_vibrate">Enable vibrate on contact</string>
     <string name="settings_details">Show debug logs</string>
-    <string name="settings_setup">Setup</string>
-    <string name="settings_link">Link access</string>
-    <string name="settings_overlay">Display over other apps</string>
-    <string name="settings_tile">Quick Settings tile</string>
-    <string name="settings_tile_add">Add</string>
-    <string name="settings_on">On</string>
-    <string name="settings_needs_setup">Needs setup</string>
+    <string name="settings_add_tile">Add Quick Settings tile</string>
     <string name="settings_version">Version</string>
     <string name="settings_source">Source code on GitHub</string>
     <string name="status_link">Link</string>
