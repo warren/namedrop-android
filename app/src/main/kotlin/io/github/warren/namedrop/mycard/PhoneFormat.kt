@@ -1,5 +1,8 @@
 package io.github.warren.namedrop.mycard
 
+import android.telephony.PhoneNumberFormattingTextWatcher
+import android.text.Selection
+import android.text.SpannableStringBuilder
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
@@ -7,15 +10,17 @@ import androidx.compose.foundation.text.input.insert
 import java.util.Locale
 
 /**
- * Phone numbers the way iPhone Contacts shows them in the US and Canada: (123) 456-7890,
- * 456-7890, 1 (123) 456-7890, +1 (123) 456-7890. You type only the digits; the field adds the
- * rest as you go. Numbers that don't fit (another country's, or too long) are left as typed.
- * Phones set to another region keep numbers exactly as typed.
+ * Phone numbers the way iPhone Contacts shows them. You type only the digits; the field adds the
+ * rest as you go. US and Canadian numbers look like (234) 567-8901 or +1 (234) 567-8901; Android's
+ * own formatter does every other country's, by the country code or else the phone's region.
+ * Numbers that fit no style, or hold more than digits (an extension, letters), stay as typed.
  */
 object PhoneFormat {
-    private val REGIONS = setOf("US", "CA")
+    private val NORTH_AMERICA = setOf("US", "CA")
+    private const val SEPARATORS = " ()-./\u00A0\u202F\u2011\u2013"
 
-    fun enabled(region: String = Locale.getDefault().country) = region in REGIONS
+    /** Formats bare digits (with their "+") for a region. Android's; tests put their own here. */
+    internal var byCountry: (digits: String, region: String) -> String = ::androidFormat
 
     /** Digits only, with a leading "+" kept. */
     fun compact(value: String): String {
@@ -24,51 +29,64 @@ object PhoneFormat {
         return if (t.startsWith("+")) "+$digits" else digits
     }
 
-    /** [value] formatted, or unchanged if it isn't a number this style fits. */
-    fun format(value: String): String {
-        val c = compact(value)
-        val (prefix, rest) = when {
-            c.startsWith("+1") -> "+1 " to c.drop(2)
-            c.startsWith("+") -> return value
-            c.startsWith("1") && c.length > 1 -> "1 " to c.drop(1)
-            else -> "" to c
-        }
-        if (rest.isEmpty()) return c
+    /** For showing a number anywhere outside the editor. */
+    fun display(value: String, region: String = Locale.getDefault().country): String =
+        formatted(value, region) ?: value.trim()
+
+    /** What the editor holds for [value]: bare digits when the field will format it, else as it was. */
+    fun editable(value: String, region: String = Locale.getDefault().country): String =
+        if (formatted(value, region) != null) compact(value) else value
+
+    /** [value] with its separators, or null when it should stay as typed. */
+    private fun formatted(value: String, region: String): String? {
+        val v = value.trim()
+        if (!v.removePrefix("+").all { it.isDigit() || it in SEPARATORS }) return null
+        val c = compact(v)
+        val out = when {
+            c.startsWith("+1") -> northAmerican("+1 ", c.drop(2))
+            // "+44 (0)20 …": the brackets say to leave the 0 out, so they have to stay.
+            c.startsWith("+") -> if ('(' in v) null else byCountry(c, region)
+            region !in NORTH_AMERICA -> byCountry(c, region)
+            c.startsWith("1") -> northAmerican("1 ", c.drop(1))
+            else -> northAmerican("", c)
+        }?.trim()
+        return out?.takeIf { it != c && compact(it) == c }
+    }
+
+    private fun northAmerican(prefix: String, rest: String): String? {
         val n = rest.length
         return when {
+            // No area code starts with 0 or 1, so this is another country's number.
+            n == 0 || rest[0] in "01" -> null
             prefix.isEmpty() && n <= 3 -> rest
             prefix.isEmpty() && n <= 7 -> rest.take(3) + "-" + rest.drop(3)
             n <= 2 -> "$prefix($rest"
             n == 3 -> "$prefix($rest)"
             n <= 6 -> "$prefix(${rest.take(3)}) ${rest.drop(3)}"
             n <= 10 -> "$prefix(${rest.take(3)}) ${rest.substring(3, 6)}-${rest.drop(6)}"
-            else -> value
+            else -> null
         }
     }
 
-    /** Whether [value] is a number this style formats (so the field keeps it as bare digits). */
-    fun fits(value: String): Boolean = format(compact(value)) != compact(value) || compact(value).length <= 3
+    /** Android's as-you-type formatter only comes as a text watcher, so hand it a text to watch. */
+    private fun androidFormat(digits: String, region: String): String {
+        val text = SpannableStringBuilder(digits)
+        Selection.setSelection(text, text.length)
+        PhoneNumberFormattingTextWatcher(region).afterTextChanged(text)
+        return text.toString()
+    }
 
-    /** For showing a number anywhere outside the editor. */
-    fun display(value: String, region: String = Locale.getDefault().country): String =
-        if (enabled(region) && fits(value)) format(value) else value.trim()
-
-    /** What the editor holds for [value]: bare digits when the field will format it, else as it was. */
-    fun editable(value: String, region: String = Locale.getDefault().country): String =
-        if (enabled(region) && fits(value)) compact(value) else value
-
-    /** Drops anything typed or pasted besides digits (and a leading "+"), when the result fits. */
+    /** Drops the separators typed or pasted with a number that [output] will format. */
     val input = InputTransformation {
         val now = asCharSequence().toString()
-        val c = compact(now)
-        if (c != now && fits(c)) replace(0, length, c)
+        val bare = editable(now)
+        if (bare != now) replace(0, length, bare)
     }
 
     /** Shows the bare digits formatted; the field's text (and the card) keep only the digits. */
     val output = OutputTransformation {
         val raw = asCharSequence().toString()
-        if (raw != compact(raw) || !fits(raw)) return@OutputTransformation
-        insertFormatting(format(raw))
+        if (raw == compact(raw)) insertFormatting(display(raw))
     }
 
     /** Turns the buffer's digits into [formatted] by inserting the characters in between. */

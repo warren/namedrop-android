@@ -551,10 +551,9 @@ private fun LabeledList(
     addText: String,
     placeholder: String,
     keyboard: KeyboardOptions,
+    /** Phone numbers format as you type, like iPhone Contacts. */
     phone: Boolean = false,
 ) = Section {
-    // Phone numbers format as you type, like iPhone Contacts, where the phone's region uses that style.
-    val formats = phone && PhoneFormat.enabled()
     // A row added with "add …" gets the cursor, as on the iPhone.
     var added by remember { mutableStateOf<CardEditorState.Entry?>(null) }
     for (entry in entries.toList()) {
@@ -564,8 +563,8 @@ private fun LabeledList(
             val focus = remember { FocusRequester() }
             RowTextField(
                 entry.text, placeholder, Modifier.weight(1f).focusRequester(focus), keyboardOptions = keyboard,
-                inputTransformation = if (formats) PhoneFormat.input else null,
-                outputTransformation = if (formats) PhoneFormat.output else null,
+                inputTransformation = if (phone) PhoneFormat.input else null,
+                outputTransformation = if (phone) PhoneFormat.output else null,
             )
             if (entry === added) LaunchedEffect(entry) { focus.requestFocus(); added = null }
         }
