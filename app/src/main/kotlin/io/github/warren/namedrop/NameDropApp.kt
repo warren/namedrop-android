@@ -5,6 +5,7 @@ import io.github.warren.namedrop.airdrop.ReceivedCards
 import io.github.warren.namedrop.identity.IdentityStore
 import io.github.warren.namedrop.link.LinkController
 import io.github.warren.namedrop.mycard.MyCard
+import io.github.warren.namedrop.mycard.PhoneFormat
 import io.github.warren.namedrop.nfc.NfcState
 
 class NameDropApp : Application() {
@@ -13,6 +14,7 @@ class NameDropApp : Application() {
         // Runs before the HCE service can be created, so the card is ready for the first SELECT.
         val identity = IdentityStore.loadOrCreate(this)
         LinkController.init(this, identity)
+        PhoneFormat.init(this)
         MyCard.load(this)
         NfcState.init(this, identity)
         // Debug builds: keep the iPhone's requests as files (Contact Poster research).

@@ -4,9 +4,12 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class PhoneFormatTest {
     private val android = PhoneFormat.byCountry
+    private val sim = PhoneFormat.simCountry
+    private val locale = Locale.getDefault()
 
     /** Stands in for Android's formatter, which doesn't run here. */
     @Before fun fakeAndroid() {
@@ -22,6 +25,18 @@ class PhoneFormatTest {
 
     @After fun restore() {
         PhoneFormat.byCountry = android
+        PhoneFormat.simCountry = sim
+        Locale.setDefault(locale)
+    }
+
+    @Test fun theSimsCountryComesBeforeTheLanguage() {
+        Locale.setDefault(Locale.US)
+        PhoneFormat.simCountry = { "fr" }
+        assertEquals("FR", PhoneFormat.region())
+        assertEquals("06 12 34 56 78", PhoneFormat.display("0612345678"))
+        PhoneFormat.simCountry = { "" }
+        assertEquals("US", PhoneFormat.region())
+        assertEquals("(234) 567-8901", PhoneFormat.display("2345678901"))
     }
 
     @Test fun formatsAsTheDigitsComeIn() {
