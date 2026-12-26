@@ -24,10 +24,10 @@ object MyCard {
         _card.value = fromVCard(bytes)
     }
 
-    /** A card from vCard bytes, or null if it lacks a name. */
+    /** A card from vCard bytes. Anything will do, a photo alone too. */
     fun fromVCard(bytes: ByteArray): ContactCard? {
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) return null
-        return VCard.read(bytes).takeIf { it.isComplete }
+        return VCard.read(bytes)
     }
 
     /**
@@ -36,9 +36,10 @@ object MyCard {
      */
     fun stored(card: ContactCard): ContactCard = VCard.read(VCard.write(card))
 
-    /** Puts [photo] on the saved card, or takes it off when null, and leaves the rest alone. Does nothing without a card yet. */
+    /** Puts [photo] on the saved card, or takes it off when null, and leaves the rest alone. Without a card yet, a photo starts one. */
     fun savePhoto(context: Context, photo: ByteArray?) {
-        _card.value?.let { save(context, it.copy(photo = photo)) }
+        val card = _card.value ?: if (photo == null) return else ContactCard()
+        save(context, card.copy(photo = photo))
     }
 
     /** Back to having no card: the photo and the poster go with it. */

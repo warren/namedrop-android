@@ -40,7 +40,7 @@ class ShareChoiceTest {
 
     @Test
     fun theFullCardSurvivesSavingWithEveryItem() {
-        assertTrue(full.isComplete)
+        assertTrue(full.fullName.isNotEmpty())
         assertEquals(full, MyCard.stored(full))
         assertEquals(keys(full), keys(MyCard.stored(full)))
     }
@@ -114,7 +114,7 @@ class StoredCardTest {
             phones = base.phones + Labeled(Label.HOME, "call me"),
             emails = listOf(Labeled(Label.HOME, "adfg")),
         )
-        assertTrue(c.isComplete)
+        assertTrue(c.fullName.isNotEmpty())
         assertEquals(c, MyCard.stored(c))
         assertEquals(listOf("(415) 555-0100", "call me", "adfg"), ShareChoice.items(MyCard.stored(c)).map { it.value })
         assertEquals(listOf("adfg"), VCard.read(VCard.write(ShareChoice.apply(c, emptySet()))).emails.map { it.value })
@@ -123,7 +123,7 @@ class StoredCardTest {
     @Test
     fun anEmailAloneIsEnoughToSave() {
         val c = ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, "adfg")))
-        assertTrue(c.isComplete)
+        assertTrue(c.fullName.isNotEmpty())
         assertEquals(c, MyCard.stored(c))
         assertEquals("adfg", (c.toOurCard().handle["email"] as Map<*, *>)["_0"])
     }
@@ -139,7 +139,7 @@ class StoredCardTest {
             base.copy(socials = listOf(ContactCard.Social("owo", "xxx"))),
         )
         for (c in cards) {
-            assertTrue(c.isComplete)
+            assertTrue(c.fullName.isNotEmpty())
             assertEquals(c, MyCard.stored(c))
             assertEquals(ShareChoice.items(c), ShareChoice.items(MyCard.stored(c)))
         }

@@ -94,12 +94,17 @@ class VCardTest {
     }
 
     @Test
-    fun myCardNeedsOnlyAName() {
-        assertNull(MyCard.fromVCard(VCard.write(ContactCard(firstName = "", phones = listOf(Labeled(Label.MOBILE, "555"))))))
+    fun myCardNeedsNoField() {
+        assertEquals("555", MyCard.fromVCard(VCard.write(ContactCard(phones = listOf(Labeled(Label.MOBILE, "555")))))?.phones?.single()?.value)
+        val photoOnly = ContactCard(photo = ByteArray(100) { it.toByte() })
+        assertEquals(photoOnly, MyCard.fromVCard(VCard.write(photoOnly)))
+        assertEquals("", photoOnly.toOurCard().fullName)
+        assertEquals(mapOf("phone" to mapOf("_0" to "")), photoOnly.toOurCard().handle)
         // An iPhone takes a card with only a name, as long as it comes with a handle, even an empty one.
         val nameOnly = MyCard.fromVCard(VCard.write(ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, " ")))))!!
         assertEquals("Ada", nameOnly.fullName)
-        assertTrue(ContactCard(photo = byteArrayOf(1)).isBlank)
+        assertTrue(!photoOnly.isBlank)
+        assertTrue(ContactCard().isBlank)
         assertTrue(!nameOnly.isBlank)
         assertEquals(mapOf("phone" to mapOf("_0" to "")), nameOnly.toOurCard().handle)
         // Whatever is typed is kept, "@" or not.

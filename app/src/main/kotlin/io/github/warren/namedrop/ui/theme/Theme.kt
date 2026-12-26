@@ -38,6 +38,8 @@ data class Palette(
     /** Buttons and links: the user's [InterfaceColor]. */
     val tint: Color,
     val destructive: Color,
+    /** A [Callout][io.github.warren.namedrop.ui.Callout]'s box. */
+    val warning: Color,
     val success: Color,
     /** Unselected switch track, field fills. */
     val fill: Color,
@@ -55,6 +57,7 @@ private val Light = Palette(
     separator = Color(0x4A3C3C43),
     tint = InterfaceColor.BLUE.light,
     destructive = Color(0xFFFF3B30),
+    warning = Color(0xFFFF9500),
     success = Color(0xFF34C759),
     fill = Color(0x29787880),
 )
@@ -68,6 +71,7 @@ private val Dark = Palette(
     separator = Color(0x99545458),
     tint = InterfaceColor.BLUE.dark,
     destructive = Color(0xFFFF453A),
+    warning = Color(0xFFFF9F0A),
     success = Color(0xFF30D158),
     fill = Color(0x5C787880),
 )

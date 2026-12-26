@@ -363,8 +363,8 @@ h3 POST /Exchange         sent once the iPhone user taps Share (or Receive Only)
   - **Receive Only** = a request with the `TransferID` alone.
   - `Handle` is one contact point: `{ phone: {_0: "<digits>"} }` or `{ email: {_0: "<address>"} }`.
     The phone form is confirmed from a real iPhone (`{phone: {_0: "1832…"}}`). **Without a Handle,
-    the iPhone drops our card**, but an empty one is enough: a card with only a name, sent with
-    `{phone: {_0: ""}}`, arrives (confirmed with a real iPhone).
+    the iPhone drops our card**, but an empty one is enough: a card with only a name, or only a photo
+    (`FullName` empty too), sent with `{phone: {_0: ""}}`, arrives (both confirmed with a real iPhone).
   - Observed iPhone card: 57 KB (it includes a photo).
   - iOS 27.2 also sends `IdentityShareInfo`: `{ ReceiverAppleID, ReceiverDeviceIRKData (16 B),
     ReceiverEdPKData (32 B), ReceiverIDSDeviceID, RapportFeatureFlags }`. Not needed for the swap.

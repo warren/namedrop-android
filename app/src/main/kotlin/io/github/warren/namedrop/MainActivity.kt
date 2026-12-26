@@ -34,7 +34,6 @@ import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -181,10 +180,7 @@ class MainActivity : ComponentActivity() {
                     if (next != null) lastStep = next
                 }
                 AnimatedContent(step == null, transitionSpec = { sideways(forward = targetState, PUSH_MS) }, label = "setup") { ready ->
-                    val inPlace = transition.currentState == EnterExitState.Visible // not until the slide is over
-                    var arrived by remember { mutableStateOf(inPlace) }
-                    LaunchedEffect(inPlace) { if (inPlace) arrived = true }
-                    if (ready) Main(arrived) else Setup(lastStep, onStart = { if (previewStep != null) previewStep = SetupStep.OVERLAY else started = true })
+                    if (ready) Main() else Setup(lastStep, onStart = { if (previewStep != null) previewStep = SetupStep.OVERLAY else started = true })
                     BackHandler(enabled = !ready && step == SetupStep.OVERLAY) { if (previewStep != null) previewStep = SetupStep.WELCOME else started = false }
                 }
             }
@@ -235,7 +231,7 @@ class MainActivity : ComponentActivity() {
 
     /** The app once it's set up: home, with Settings and the received cards sliding over it. */
     @Composable
-    private fun Main(arrived: Boolean) {
+    private fun Main() {
         // iOS push navigation: a deeper screen slides in from the right over the one before, which
         // stays built underneath (shifted left and dimmed), so going back costs no rebuild.
         val ease = tween<Float>(PUSH_MS, easing = FastOutSlowInEasing)
@@ -250,7 +246,6 @@ class MainActivity : ComponentActivity() {
                     onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
                     // The ripple stops as Settings starts to slide over it: less to draw each frame.
                     covered = settingsOpen,
-                    arrived = arrived,
                 )
             }
             AnimatedVisibility(settingsOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
@@ -345,6 +340,7 @@ class MainActivity : ComponentActivity() {
                 theyShare = !intent.getBooleanExtra("they_receive_only", false),
                 withPoster = intent.getBooleanExtra("poster", false),
             )
+            // For screenshots: a made-up card instead of yours until the app restarts.
             ACTION_DEBUG_HAPTIC -> android.os.Handler(mainLooper).postDelayed({ TouchHaptic.play(this) }, 4_000) // background it meanwhile
             // The crop screen on a generated image, so it can be checked without anyone's photos.
             // --ez poster true: as a poster, used until the app restarts
@@ -432,8 +428,6 @@ class MainActivity : ComponentActivity() {
         onOpenNfcSettings: () -> Unit,
         /** Under Settings (or on its way there): the ripple stops, as nobody can see it. */
         covered: Boolean,
-        /** Done sliding in after the setup: only now may the card editor open by itself. */
-        arrived: Boolean,
     ) {
         LocalView.current.keepScreenOn = true // reader mode only runs while we're on screen
         val phase by NfcState.phase.collectAsState()
@@ -501,12 +495,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Spacer(Modifier.weight(1f))
-            // With no card yet, the form is open right away (no extra tap).
-            val hasCard = MyCard.card.collectAsState().value != null
             MyCardSection(
                 onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card was saved (typed)") },
-                startTyping = !hasCard,
-                arrived = arrived,
             )
         }
         }

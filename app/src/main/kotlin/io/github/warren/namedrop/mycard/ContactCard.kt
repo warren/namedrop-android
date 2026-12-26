@@ -90,11 +90,8 @@ data class ContactCard(
     val usablePhones get() = phones.filter { it.value.isNotBlank() }
     val usableEmails get() = emails.filter { it.value.isNotBlank() }
 
-    /** A name is all an iPhone needs (PROTOCOL.md 4.3). */
-    val isComplete get() = fullName.isNotEmpty()
-
-    /** Every field blank; the photo doesn't count. */
-    val isBlank get() = copy(photo = null) == ContactCard()
+    /** Nothing on it, not even a photo. */
+    val isBlank get() = this == ContactCard()
 
     /** Data classes compare ByteArray by reference; compare the photo by content. */
     override fun equals(other: Any?): Boolean = other is ContactCard && fields() == other.fields() &&

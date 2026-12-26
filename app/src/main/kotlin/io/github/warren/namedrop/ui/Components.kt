@@ -30,6 +30,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -87,6 +88,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import io.github.warren.namedrop.R
 import io.github.warren.namedrop.ui.theme.Ios
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -142,6 +144,23 @@ fun Section(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 7.dp),
             )
         }
+    }
+}
+
+/** A warning with its symbol, in a tinted, outlined box. */
+@Composable
+fun Callout(text: String) {
+    val color = Ios.colors.warning
+    val shape = RoundedCornerShape(RowCorner)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = ScreenMargin)
+            .background(color.copy(alpha = 0.14f), shape).border(1.dp, color.copy(alpha = 0.5f), shape)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Symbol(R.drawable.ic_warning, color, Modifier.size(26.dp))
+        Text(text, style = Ios.type.subheadline, color = Ios.colors.label)
     }
 }
 

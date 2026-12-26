@@ -75,6 +75,7 @@ import io.github.warren.namedrop.AppLog
 import io.github.warren.namedrop.R
 import io.github.warren.namedrop.mycard.ContactCard.Label
 import io.github.warren.namedrop.poster.PosterThumbnail
+import io.github.warren.namedrop.ui.Callout
 import io.github.warren.namedrop.ui.IosSheet
 import io.github.warren.namedrop.ui.Avatar
 import io.github.warren.namedrop.ui.PencilIcon
@@ -97,25 +98,34 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * "Your card": shows the card we send; tapping it opens the editor in a sheet over the screen
- * (once that has [arrived], if it's sliding in).
+ * "Your card": shows the card we send; tapping it opens the editor in a sheet over the screen.
  */
 @Composable
-fun MyCardSection(onSave: (ContactCard) -> Unit, startTyping: Boolean = false, arrived: Boolean = true, showTitle: Boolean = true) {
+fun MyCardSection(onSave: (ContactCard) -> Unit) {
     val card by MyCard.card.collectAsState()
-    var editing by rememberSaveable { mutableStateOf(startTyping) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     val current = card
-    // What was typed so far, when the editor was closed before the card had a name.
-    var draft by remember { mutableStateOf<CardEditorState?>(null) }
 
-    Section(header = if (showTitle) stringResource(R.string.mycard_title) else null) {
-        SectionRow(onClick = { editing = true }) {
-            if (current == null) {
-                Text(stringResource(R.string.mycard_type), style = Ios.type.body, color = Ios.colors.tint)
-            } else {
+    if (current == null) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Callout(stringResource(R.string.mycard_not_set))
+            Section {
+                SectionRow(onClick = { editing = true }) {
+                    Text(stringResource(R.string.mycard_set), style = Ios.type.body, color = Ios.colors.tint)
+                }
+            }
+        }
+    } else {
+        Section(header = stringResource(R.string.mycard_title)) {
+            SectionRow(onClick = { editing = true }) {
                 Avatar(current.fullName, current.photo, 44.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(current.fullName, style = Ios.type.headline, color = Ios.colors.label)
+                    val title = current.fullName.ifEmpty { current.company.trim() }
+                    if (title.isNotEmpty()) {
+                        Text(title, style = Ios.type.headline, color = Ios.colors.label)
+                    } else {
+                        Text(stringResource(R.string.mycard_no_name), style = Ios.type.headline, color = Ios.colors.label.copy(alpha = 0.7f))
+                    }
                     val line = current.usablePhones.firstOrNull()?.value?.let(PhoneFormat::display) ?: current.usableEmails.firstOrNull()?.value
                     if (line != null) Text(line, style = Ios.type.subheadline, color = Ios.colors.secondaryLabel)
                 }
@@ -123,33 +133,31 @@ fun MyCardSection(onSave: (ContactCard) -> Unit, startTyping: Boolean = false, a
             }
         }
     }
-    if (editing && arrived) {
+    if (editing) {
         CardSheet(
             current,
-            draft,
             onSave = onSave,
-            onClose = { unfinished -> draft = unfinished; editing = false },
+            onClose = { editing = false },
         )
     }
 }
 
 /**
  * The editor in an iOS-style sheet. It has no buttons: the card is saved as it's typed, and pulling
- * the sheet down (or Back) closes it. Closing it with every field empty takes the card away; with
- * only the name missing, [onClose] gets the form back to carry on with later. An import's review
- * comes up as a second sheet over it, as iOS does for a task within a task.
+ * the sheet down (or Back) closes it. Closing it with nothing on the card takes the card away. An
+ * import's review comes up as a second sheet over it, as iOS does for a task within a task.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CardSheet(current: ContactCard?, draft: CardEditorState?, onSave: (ContactCard) -> Unit, onClose: (unfinished: CardEditorState?) -> Unit) {
+private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onClose: () -> Unit) {
     val sheet = rememberIosSheetState()
     val scope = rememberCoroutineScope()
-    val state = remember { draft ?: CardEditorState(current) }
+    val state = remember { CardEditorState(current) }
     var saved by remember { mutableStateOf(state.build()) }
     fun saveNow() {
         val built = state.build()
-        // Without a name it isn't a card yet (or the name is being retyped): the last one stays.
-        if (built.isComplete && built != saved) {
+        // Nothing on it: not a card yet, or its only field is being retyped, so the last one stays.
+        if (!built.isBlank && built != saved) {
             saved = built
             onSave(built)
         }
@@ -178,16 +186,12 @@ private fun CardSheet(current: ContactCard?, draft: CardEditorState?, onSave: (C
         }
     }
     fun close() {
-        val built = state.build()
-        when {
-            built.isComplete -> { saveNow(); onClose(null) }
-            built.isBlank && current != null -> { MyCard.remove(context); onClose(null) }
-            built.isBlank && state.photo == null && state.poster == null -> onClose(null)
-            else -> {
-                Toast.makeText(context, R.string.mycard_needs_name, Toast.LENGTH_LONG).show()
-                onClose(state)
-            }
+        if (state.build().isBlank && state.poster == null) {
+            if (current != null) MyCard.remove(context)
+        } else {
+            saveNow()
         }
+        onClose()
     }
     SheetColors {
         IosSheet(sheet, onDismissRequest = ::close) {
@@ -600,7 +604,12 @@ private fun PosterPicker(state: CardEditorState, modifier: Modifier) {
                 state.makingPoster = true
                 scope.launch(NonCancellable) {
                     runCatching { MyPoster.make(context, bitmap, crop) }
-                        .onSuccess { state.poster = it; MyPoster.save(context, it); AppLog.i("poster set (${it.lines.length} B)") }
+                        .onSuccess {
+                            state.poster = it
+                            MyPoster.save(context, it)
+                            if (MyCard.card.value == null) MyCard.save(context, state.build()) // it goes with a card, if only an empty one
+                            AppLog.i("poster set (${it.lines.length} B)")
+                        }
                         .onFailure(::failed)
                     state.makingPoster = false
                 }
