@@ -5,7 +5,7 @@ package io.github.warren.namedrop.mycard
  * an iPhone knows the service by), [url] the profile link for a username.
  */
 enum class SocialService(val type: String, val title: String, private val url: String) {
-    X("twitter", "X", "https://x.com/%s"),
+    TWITTER("twitter", "Twitter", "https://x.com/%s"),
     INSTAGRAM("instagram", "Instagram", "https://www.instagram.com/%s"),
     LINKEDIN("linkedin", "LinkedIn", "https://www.linkedin.com/in/%s"),
     FACEBOOK("facebook", "Facebook", "https://www.facebook.com/%s"),

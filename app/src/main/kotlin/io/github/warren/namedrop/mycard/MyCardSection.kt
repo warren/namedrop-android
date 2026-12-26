@@ -490,8 +490,6 @@ private fun ServiceList(
             ChoiceMenu(
                 current = titleOf(s.service),
                 options = options.map { it.second },
-                customText = stringResource(R.string.mycard_custom_service),
-                customTitle = stringResource(R.string.mycard_custom_service_title),
             ) { title -> s.service = options.firstOrNull { it.second == title }?.first ?: title }
             RowTextField(
                 s.user, stringResource(R.string.mycard_username), Modifier.weight(1f),
@@ -689,8 +687,6 @@ private fun AddressList(entries: MutableList<CardEditorState.AddressEntry>) = Se
 private fun LabelMenu(label: Label, labels: List<Label>, onPick: (Label) -> Unit) = ChoiceMenu(
     current = label.text,
     options = labels.map { it.text },
-    customText = stringResource(R.string.mycard_custom_label),
-    customTitle = stringResource(R.string.mycard_custom_label_title),
 ) { onPick(Label(it)) }
 
 /**
@@ -698,7 +694,7 @@ private fun LabelMenu(label: Label, labels: List<Label>, onPick: (Label) -> Unit
  * [current] at the top when it's a custom one, as in iOS Contacts.
  */
 @Composable
-private fun ChoiceMenu(current: String, options: List<String>, customText: String, customTitle: String, onPick: (String) -> Unit) {
+private fun ChoiceMenu(current: String, options: List<String>, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(false) }
     Box {
@@ -711,11 +707,11 @@ private fun ChoiceMenu(current: String, options: List<String>, customText: Strin
             for (o in all) {
                 DropdownMenuItem(text = { Text(o) }, onClick = { onPick(o); open = false })
             }
-            DropdownMenuItem(text = { Text(customText, color = Ios.colors.tint) }, onClick = { open = false; custom = true })
+            DropdownMenuItem(text = { Text(stringResource(R.string.mycard_custom_label), color = Ios.colors.tint) }, onClick = { open = false; custom = true })
         }
     }
     if (custom) {
-        CustomTextDialog(customTitle, onDone = { onPick(it); custom = false }, onDismiss = { custom = false })
+        CustomTextDialog(stringResource(R.string.mycard_custom_label_title), onDone = { onPick(it); custom = false }, onDismiss = { custom = false })
     }
 }
 

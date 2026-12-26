@@ -144,8 +144,6 @@
     <string name="setup_copy">Copy</string>
     <string name="mycard_custom_label">Add Custom Label</string>
     <string name="mycard_custom_label_title">Custom Label</string>
-    <string name="mycard_custom_service">Add Custom Service</string>
-    <string name="mycard_custom_service_title">Custom Service</string>
     <string name="mycard_done">Done</string>
     <string name="share_phone">phone</string>
     <string name="share_email">email</string>
