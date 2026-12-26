@@ -206,7 +206,9 @@ private fun LinkPage(command: String, @StringRes warning: Int?, onShare: () -> U
     } else {
         listOf(
             Todo(R.string.setup_terminal_app),
-            Todo(R.string.setup_terminal_install, TERMUX_ADB, TERMUX_ADB),
+            // A fresh Termux's libraries are too old for its newest adb, which then doesn't start.
+            Todo(R.string.setup_terminal_upgrade, "pkg upgrade -y", "pkg upgrade -y"),
+            Todo(R.string.setup_terminal_install, "pkg install -y android-tools", "pkg install -y android-tools"),
             Todo(R.string.setup_dev_options),
             Todo(R.string.setup_wireless_debugging),
             Todo(R.string.setup_terminal_split),
@@ -313,9 +315,6 @@ private fun MarkedText(text: String, onOpenSettings: (String) -> Unit) {
 }
 
 private const val OUT = "out"
-
-/** Upgrades first: a fresh Termux's libraries are too old for its newest adb, which then doesn't start. */
-private const val TERMUX_ADB = "pkg upgrade -y && pkg install -y android-tools"
 
 /** Stands for the Wireless Debugging screen in the texts' links: Android has no action for it. */
 const val WIRELESS_DEBUGGING = "android.settings.WIRELESS_DEBUGGING"
