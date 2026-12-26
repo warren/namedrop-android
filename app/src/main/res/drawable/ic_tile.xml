@@ -8,11 +8,11 @@
     <!-- outer ring -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M5.40,19.18A9.75,9.75 0,1 1,18.60,19.18Q18.34,18.36 17.83,17.66A8.12,8.12 0,1 0,6.17,17.66Q5.66,18.36 5.40,19.18z" />
+        android:pathData="M5.03,18.96A9.85,9.85 0,1 1,18.97,18.96Q18.63,18.14 18.07,17.45A8.16,8.16 0,1 0,5.93,17.45Q5.37,18.14 5.03,18.96z" />
     <!-- inner ring -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M7.30,16.49A6.50,6.50 0,1 1,16.70,16.49Q16.05,15.97 15.27,15.62A4.88,4.88 0,1 0,8.73,15.62Q7.95,15.97 7.30,16.49z" />
+        android:pathData="M7.29,16.19A6.31,6.31 0,1 1,16.71,16.19Q15.98,15.69 15.16,15.36A4.62,4.62 0,1 0,8.84,15.36Q8.02,15.69 7.29,16.19z" />
     <!-- head -->
     <path
         android:fillColor="#FFFFFFFF"
@@ -20,5 +20,5 @@
     <!-- shoulders -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M6.47,21.8V20.64a5.53,4.42 0,0 1,11.05 0V21.8z" />
+        android:pathData="M6.47,21.8V21.04a5.53,4.42 0,0 1,11.05 0V21.8z" />
 </vector>
