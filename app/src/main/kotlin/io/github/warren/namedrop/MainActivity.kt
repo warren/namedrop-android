@@ -2,6 +2,7 @@ package io.github.warren.namedrop
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.core.net.toUri
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -93,6 +94,7 @@ import io.github.warren.namedrop.nfc.NfcState
 import io.github.warren.namedrop.nfc.SnapCardService
 import io.github.warren.namedrop.nfc.TouchHaptic
 import io.github.warren.namedrop.snap.SnapCard
+import io.github.warren.namedrop.ui.theme.AppTheme
 import io.github.warren.namedrop.ui.theme.InterfaceColor
 import io.github.warren.namedrop.ui.theme.NameDropTheme
 
@@ -143,7 +145,7 @@ class MainActivity : ComponentActivity() {
     private var warning by mutableStateOf<Int?>(null)
     private var tileAdded by mutableStateOf(false)
 
-    /** e.g. "0.1.0 (1)"; read once, not in the middle of a slide. */
+    /** e.g. "1.0.0 (1)"; read once, not in the middle of a slide. */
     private val version by lazy { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -250,6 +252,8 @@ class MainActivity : ComponentActivity() {
                             TouchHaptic.setOn(this@MainActivity, it)
                             if (it) TouchHaptic.play(this@MainActivity) // what it feels like
                         },
+                        theme = AppTheme.current,
+                        onTheme = { AppTheme.choose(this@MainActivity, it) },
                         color = InterfaceColor.current,
                         onColor = { InterfaceColor.choose(this@MainActivity, it) },
                         showDetails = showDetails,
@@ -291,6 +295,12 @@ class MainActivity : ComponentActivity() {
                 onCancel = { debugCrop = null },
             )
         }
+    }
+
+    /** Light or dark changed (the manifest has us stay open for it): the status bar's icons follow. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {

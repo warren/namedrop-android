@@ -180,7 +180,7 @@ fun ValueRow(label: String, value: String, divider: Boolean = false, valueColor:
     Text(value, style = Ios.type.body, color = valueColor, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
 }
 
-/** The chevron at the end of a row that opens something. */
+/** The chevron at the end of a row that leads to another screen; one that opens a menu has [MenuChevrons]. */
 @Composable
 fun Chevron() {
     val c = Ios.colors.tertiaryLabel
@@ -189,6 +189,21 @@ fun Chevron() {
         val h = size.height
         drawLine(c, Offset(w * 0.15f, h * 0.1f), Offset(w * 0.85f, h * 0.5f), 2.dp.toPx(), StrokeCap.Round)
         drawLine(c, Offset(w * 0.85f, h * 0.5f), Offset(w * 0.15f, h * 0.9f), 2.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/** The up and down chevrons after a value that opens a menu of others, as on iOS's pop-up buttons. */
+@Composable
+fun MenuChevrons() {
+    val c = Ios.colors.secondaryLabel
+    Canvas(Modifier.size(width = 9.dp, height = 15.dp)) {
+        val w = size.width
+        val h = size.height
+        val middle = Offset(w * 0.5f, h * 0.08f)
+        for (x in listOf(0.1f, 0.9f)) {
+            drawLine(c, middle, Offset(w * x, h * 0.34f), 1.6.dp.toPx(), StrokeCap.Round)
+            drawLine(c, Offset(middle.x, h - middle.y), Offset(w * x, h * 0.66f), 1.6.dp.toPx(), StrokeCap.Round)
+        }
     }
 }
 

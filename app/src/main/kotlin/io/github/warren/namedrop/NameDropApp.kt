@@ -8,6 +8,7 @@ import io.github.warren.namedrop.mycard.MyCard
 import io.github.warren.namedrop.mycard.MyPoster
 import io.github.warren.namedrop.mycard.PhoneFormat
 import io.github.warren.namedrop.nfc.NfcState
+import io.github.warren.namedrop.ui.theme.AppTheme
 import io.github.warren.namedrop.ui.theme.InterfaceColor
 
 class NameDropApp : Application() {
@@ -17,6 +18,7 @@ class NameDropApp : Application() {
         val identity = IdentityStore.loadOrCreate(this)
         LinkController.init(this, identity)
         InterfaceColor.load(this)
+        AppTheme.load(this)
         PhoneFormat.init(this)
         MyCard.load(this)
         MyPoster.load(this)

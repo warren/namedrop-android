@@ -1,5 +1,6 @@
 package io.github.warren.namedrop.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,9 +32,12 @@ import io.github.warren.namedrop.ui.CheckCircle
 import io.github.warren.namedrop.ui.Chevron
 import io.github.warren.namedrop.ui.IosSwitch
 import io.github.warren.namedrop.ui.LargeTitle
+import io.github.warren.namedrop.ui.MenuChevrons
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
+import io.github.warren.namedrop.ui.Symbol
 import io.github.warren.namedrop.ui.ValueRow
+import io.github.warren.namedrop.ui.theme.AppTheme
 import io.github.warren.namedrop.ui.theme.InterfaceColor
 import io.github.warren.namedrop.ui.theme.Ios
 import androidx.compose.ui.Alignment
@@ -59,11 +63,13 @@ fun SettingsScreen(
     onRipple: (Boolean) -> Unit,
     vibrate: Boolean,
     onVibrate: (Boolean) -> Unit,
+    theme: AppTheme,
+    onTheme: (AppTheme) -> Unit,
     color: InterfaceColor,
     onColor: (InterfaceColor) -> Unit,
     showDetails: Boolean,
     onShowDetails: (Boolean) -> Unit,
-    /** e.g. "0.1.0 (1)". */
+    /** e.g. "1.0.0 (1)". */
     version: String,
     onOpenSource: () -> Unit,
     onOpenReceived: () -> Unit,
@@ -97,9 +103,10 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_vibrate), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
                 IosSwitch(checked = vibrate, onCheckedChange = onVibrate)
             }
-            ColorRow(color, onColor)
+            ChoiceRow(R.string.settings_theme, AppTheme.entries, theme, { it.label }, onTheme, divider = true)
+            ChoiceRow(R.string.settings_color, InterfaceColor.entries, color, { it.label }, onColor) { ColorDot(it) }
         }
-        if (!tileAdded) Section {
+        if (!tileAdded) Section(header = stringResource(R.string.settings_quick)) {
             SectionRow(onClick = onAddTile) {
                 Text(stringResource(R.string.settings_add_tile), style = Ios.type.body, color = Ios.colors.tint, modifier = Modifier.weight(1f))
             }
@@ -111,36 +118,48 @@ fun SettingsScreen(
             }
             ValueRow(stringResource(R.string.settings_version), version, divider = true)
             SectionRow(onClick = onOpenSource) {
-                Text(stringResource(R.string.settings_source), style = Ios.type.body, color = Ios.colors.tint, modifier = Modifier.weight(1f))
+                // The symbol follows the text, as in the setup's links.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(stringResource(R.string.settings_source), style = Ios.type.body, color = Ios.colors.tint)
+                    Symbol(R.drawable.ic_open_external, Ios.colors.tint, Modifier.size(18.dp))
+                }
             }
         }
     }
 }
 
-/** "Interface color": the current colour, and a menu of the others. */
+/** A setting with a few values: the current one, and a menu of them all, each with its [icon] if there is one. */
 @Composable
-private fun ColorRow(current: InterfaceColor, onPick: (InterfaceColor) -> Unit) {
+private fun <T> ChoiceRow(
+    @StringRes title: Int,
+    choices: List<T>,
+    current: T,
+    label: (T) -> Int,
+    onPick: (T) -> Unit,
+    divider: Boolean = false,
+    icon: (@Composable (T) -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
-    SectionRow(onClick = { open = true }) {
-        Text(stringResource(R.string.settings_color), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
+    SectionRow(onClick = { open = true }, divider = divider) {
+        Text(stringResource(title), style = Ios.type.body, color = Ios.colors.label, modifier = Modifier.weight(1f))
         // The menu hangs from the value, at the right edge.
         Box {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ColorDot(current)
-                Text(stringResource(current.label), style = Ios.type.body, color = Ios.colors.secondaryLabel)
+                icon?.invoke(current)
+                Text(stringResource(label(current)), style = Ios.type.body, color = Ios.colors.secondaryLabel)
+                MenuChevrons()
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for (c in InterfaceColor.entries) {
+                for (c in choices) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(c.label), style = Ios.type.body) },
-                        leadingIcon = { ColorDot(c) },
+                        text = { Text(stringResource(label(c)), style = Ios.type.body) },
+                        leadingIcon = icon?.let { { it(c) } },
                         trailingIcon = { if (c == current) CheckCircle(checked = true) },
                         onClick = { open = false; onPick(c) },
                     )
                 }
             }
         }
-        Chevron()
     }
 }
 
