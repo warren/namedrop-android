@@ -30,7 +30,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -47,7 +49,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -84,6 +85,7 @@ import io.github.warren.namedrop.mycard.MyCardSection
 import io.github.warren.namedrop.setup.LinkAccess
 import io.github.warren.namedrop.setup.SetupScreen
 import io.github.warren.namedrop.setup.SetupStep
+import io.github.warren.namedrop.setup.sideways
 import kotlinx.coroutines.delay
 import io.github.warren.namedrop.nfc.EcpPoller
 import io.github.warren.namedrop.tile.NameDropTile
@@ -99,6 +101,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** How long a screen takes to slide in or out, about as long as an iOS push. */
         const val PUSH_MS = 380
+        /** About how long the system's own screens take to close over ours. */
+        const val SETTLE_MS = 400L
         const val ACTION_DEBUG_OPEN_LINK = "io.github.warren.namedrop.DEBUG_OPEN_LINK"
         const val ACTION_DEBUG_QUIC = "io.github.warren.namedrop.DEBUG_QUIC"
         const val ACTION_DEBUG_PROMPT = "io.github.warren.namedrop.DEBUG_PROMPT"
@@ -124,6 +128,7 @@ class MainActivity : ComponentActivity() {
     private var canOverlay by mutableStateOf(false)
     private var linkGranted by mutableStateOf(false)
     private var previewStep by mutableStateOf<SetupStep?>(null) // debug builds: show one setup step
+    private var previewSentToSettings = false // debug builds: coming back from there with the permission on goes on to the next preview step
     private var previewUnsupported = false // debug builds: show the unsupported phone line
     private var debugCrop by mutableStateOf<android.graphics.Bitmap?>(null) // debug builds: the crop screen on a test image
     private var debugCropPoster = false
@@ -151,113 +156,140 @@ class MainActivity : ComponentActivity() {
         handleDebugIntent(intent)
         setContent {
             NameDropTheme {
-                val card by MyCard.card.collectAsState()
                 val pending = buildList {
                     if (!canOverlay) add(SetupStep.OVERLAY)
                     if (!linkGranted) add(SetupStep.LINK)
                 }
-                var total by rememberSaveable { mutableIntStateOf(0) }
-                if (pending.size > total) total = pending.size
-                val preview = previewStep
-                if (preview != null || (nfcStatus != NfcStatus.MISSING && pending.isNotEmpty())) {
-                    val step = preview ?: pending.first()
-                    if (step == SetupStep.LINK) LaunchedEffect(Unit) {
-                        // The command runs on a computer while we're on screen: watch for it.
-                        while (true) {
-                            delay(1_000)
-                            linkGranted = LinkAccess.granted(this@MainActivity)
-                        }
-                    }
-                    Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
-                        SetupScreen(
-                            step = step,
-                            stepNumber = if (preview != null) preview.ordinal + 1 else total - pending.size + 1,
-                            stepCount = if (preview != null) SetupStep.entries.size else total,
-                            linkCommand = LinkAccess.command(this@MainActivity),
-                            warning = warning,
-                            onGrantOverlay = {
-                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
-                            },
-                            onShareCommand = ::shareCommand,
-                            onCopyCommand = ::copyCommand,
-                            modifier = Modifier.padding(insets),
-                        )
-                    }
-                    return@NameDropTheme
+                // Someone who has done part of it before goes straight to what's left.
+                var started by rememberSaveable { mutableStateOf(pending.size < 2) }
+                val next = previewStep ?: when {
+                    nfcStatus == NfcStatus.MISSING || pending.isEmpty() -> null
+                    !started -> SetupStep.WELCOME
+                    else -> pending.first()
                 }
-                // iOS push navigation: a deeper screen slides in from the right over the one before, which
-                // stays built underneath (shifted left and dimmed), so going back costs no rebuild.
-                val ease = tween<Float>(PUSH_MS, easing = FastOutSlowInEasing)
-                val slide = tween<IntOffset>(PUSH_MS, easing = FastOutSlowInEasing)
-                val homeCover = animateFloatAsState(if (settingsOpen) 1f else 0f, ease, label = "home cover")
-                val settingsCover = animateFloatAsState(if (receivedOpen) 1f else 0f, ease, label = "settings cover")
-                Box(Modifier.fillMaxSize()) {
-                    Pushed(homeCover) {
-                        HomeScreen(
-                            nfcStatus = nfcStatus,
-                            pollStatus = pollStatus,
-                            onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
-                            // The ripple stops as Settings starts to slide over it: less to draw each frame.
-                            covered = settingsOpen,
-                        )
-                    }
-                    AnimatedVisibility(settingsOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
-                        BackHandler(enabled = !receivedOpen) { settingsOpen = false }
-                        Pushed(settingsCover) {
-                            SettingsScreen(
-                                ripple = !hideRipple,
-                                onRipple = {
-                                    hideRipple = !it
-                                    uiPrefs.edit { putBoolean(KEY_HIDE_RIPPLE, !it) } // stored as "hide", as before
-                                },
-                                vibrate = vibrate,
-                                onVibrate = {
-                                    vibrate = it
-                                    TouchHaptic.setOn(this@MainActivity, it)
-                                    if (it) TouchHaptic.play(this@MainActivity) // what it feels like
-                                },
-                                color = InterfaceColor.current,
-                                onColor = { InterfaceColor.choose(this@MainActivity, it) },
-                                showDetails = showDetails,
-                                version = version,
-                                // Opens the browser; the app itself goes online for nothing but the AirDrop link.
-                                onOpenSource = { startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())) },
-                                onShowDetails = {
-                                    showDetails = it
-                                    uiPrefs.edit { putBoolean(KEY_DETAILS, it) }
-                                },
-                                onOpenReceived = { receivedOpen = true },
-                                tileAdded = tileAdded,
-                                onAddTile = { NameDropTile.requestAdd(this@MainActivity) { tileAdded = it || tileAdded } },
-                                onBack = { settingsOpen = false },
-                            )
-                        }
-                    }
-                    AnimatedVisibility(receivedOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
-                        BackHandler { receivedOpen = false }
-                        io.github.warren.namedrop.settings.ReceivedScreen(onOpen = ::openCard, onBack = { receivedOpen = false })
-                    }
+                var step by remember { mutableStateOf(next) } // null: all set up
+                var lastStep by remember { mutableStateOf(next ?: SetupStep.WELCOME) } // stays up while it slides away
+                LaunchedEffect(next) {
+                    // Back from the system's settings: let their screen close first, or nobody sees the slide.
+                    if (step != null && step != SetupStep.WELCOME && next != SetupStep.WELCOME) delay(SETTLE_MS)
+                    step = next
+                    if (next != null) lastStep = next
                 }
-                debugCrop?.let { bmp ->
-                    io.github.warren.namedrop.mycard.PhotoCropper(
-                        bmp,
-                        posterName = if (debugCropPoster) "Ada Lovelace" else null,
-                        onChoose = { crop ->
-                            AppLog.i("debug: crop $crop"); debugCrop = null
-                            if (debugCropPoster) kotlin.concurrent.thread(name = "debug-poster") {
-                                val start = System.nanoTime()
-                                runCatching { kotlinx.coroutines.runBlocking { io.github.warren.namedrop.mycard.MyPoster.make(this@MainActivity, bmp, crop) } }
-                                    .onSuccess {
-                                        io.github.warren.namedrop.mycard.MyPoster.preview(it)
-                                        AppLog.i("debug: poster made in ${(System.nanoTime() - start) / 1_000_000} ms, ${it.lines.length} B")
-                                    }
-                                    .onFailure { AppLog.e("debug: poster failed", it) }
-                            }
+                AnimatedContent(step == null, transitionSpec = { sideways(forward = targetState, PUSH_MS) }, label = "setup") { ready ->
+                    val inPlace = transition.currentState == EnterExitState.Visible // not until the slide is over
+                    var arrived by remember { mutableStateOf(inPlace) }
+                    LaunchedEffect(inPlace) { if (inPlace) arrived = true }
+                    if (ready) Main(arrived) else Setup(lastStep, onStart = { if (previewStep != null) previewStep = SetupStep.OVERLAY else started = true })
+                    BackHandler(enabled = !ready && step == SetupStep.OVERLAY) { if (previewStep != null) previewStep = SetupStep.WELCOME else started = false }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Setup(step: SetupStep, onStart: () -> Unit) {
+        if (step == SetupStep.LINK) LaunchedEffect(Unit) {
+            // The command runs on a computer while we're on screen: watch for it.
+            while (true) {
+                delay(1_000)
+                linkGranted = LinkAccess.granted(this@MainActivity)
+            }
+        }
+        Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
+            SetupScreen(
+                step = step,
+                slideMs = PUSH_MS,
+                linkCommand = LinkAccess.command(this@MainActivity),
+                warning = warning,
+                onStart = onStart,
+                onGrantOverlay = {
+                    previewSentToSettings = previewStep != null
+                    // Lists every app, whatever package it's given: our own switch's page opens for system apps only.
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
+                },
+                onShareCommand = ::shareCommand,
+                onCopy = ::copy,
+                onOpenSettings = { startActivity(Intent(it)) },
+                modifier = Modifier.padding(insets),
+            )
+        }
+    }
+
+    /** The app once it's set up: home, with Settings and the received cards sliding over it. */
+    @Composable
+    private fun Main(arrived: Boolean) {
+        // iOS push navigation: a deeper screen slides in from the right over the one before, which
+        // stays built underneath (shifted left and dimmed), so going back costs no rebuild.
+        val ease = tween<Float>(PUSH_MS, easing = FastOutSlowInEasing)
+        val slide = tween<IntOffset>(PUSH_MS, easing = FastOutSlowInEasing)
+        val homeCover = animateFloatAsState(if (settingsOpen) 1f else 0f, ease, label = "home cover")
+        val settingsCover = animateFloatAsState(if (receivedOpen) 1f else 0f, ease, label = "settings cover")
+        Box(Modifier.fillMaxSize()) {
+            Pushed(homeCover) {
+                HomeScreen(
+                    nfcStatus = nfcStatus,
+                    pollStatus = pollStatus,
+                    onOpenNfcSettings = { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) },
+                    // The ripple stops as Settings starts to slide over it: less to draw each frame.
+                    covered = settingsOpen,
+                    arrived = arrived,
+                )
+            }
+            AnimatedVisibility(settingsOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
+                BackHandler(enabled = !receivedOpen) { settingsOpen = false }
+                Pushed(settingsCover) {
+                    SettingsScreen(
+                        ripple = !hideRipple,
+                        onRipple = {
+                            hideRipple = !it
+                            uiPrefs.edit { putBoolean(KEY_HIDE_RIPPLE, !it) } // stored as "hide", as before
                         },
-                        onCancel = { debugCrop = null },
+                        vibrate = vibrate,
+                        onVibrate = {
+                            vibrate = it
+                            TouchHaptic.setOn(this@MainActivity, it)
+                            if (it) TouchHaptic.play(this@MainActivity) // what it feels like
+                        },
+                        color = InterfaceColor.current,
+                        onColor = { InterfaceColor.choose(this@MainActivity, it) },
+                        showDetails = showDetails,
+                        version = version,
+                        // Opens the browser; the app itself goes online for nothing but the AirDrop link.
+                        onOpenSource = { startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri())) },
+                        onShowDetails = {
+                            showDetails = it
+                            uiPrefs.edit { putBoolean(KEY_DETAILS, it) }
+                        },
+                        onOpenReceived = { receivedOpen = true },
+                        tileAdded = tileAdded,
+                        onAddTile = { NameDropTile.requestAdd(this@MainActivity) { tileAdded = it || tileAdded } },
+                        onBack = { settingsOpen = false },
                     )
                 }
             }
+            AnimatedVisibility(receivedOpen, enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it }) {
+                BackHandler { receivedOpen = false }
+                io.github.warren.namedrop.settings.ReceivedScreen(onOpen = ::openCard, onBack = { receivedOpen = false })
+            }
+        }
+        debugCrop?.let { bmp ->
+            io.github.warren.namedrop.mycard.PhotoCropper(
+                bmp,
+                posterName = if (debugCropPoster) "Ada Lovelace" else null,
+                onChoose = { crop ->
+                    AppLog.i("debug: crop $crop"); debugCrop = null
+                    if (debugCropPoster) kotlin.concurrent.thread(name = "debug-poster") {
+                        val start = System.nanoTime()
+                        runCatching { kotlinx.coroutines.runBlocking { io.github.warren.namedrop.mycard.MyPoster.make(this@MainActivity, bmp, crop) } }
+                            .onSuccess {
+                                io.github.warren.namedrop.mycard.MyPoster.preview(it)
+                                AppLog.i("debug: poster made in ${(System.nanoTime() - start) / 1_000_000} ms, ${it.lines.length} B")
+                            }
+                            .onFailure { AppLog.e("debug: poster failed", it) }
+                    }
+                },
+                onCancel = { debugCrop = null },
+            )
         }
     }
 
@@ -308,7 +340,7 @@ class MainActivity : ComponentActivity() {
                 EcpPoller.debugWeRead = intent.getBooleanExtra("on", true)
                 AppLog.i("debug: reader bias ${if (EcpPoller.debugWeRead) "on (00FF)" else "off (FFFF)"}")
             }
-            // --es step OVERLAY|LINK, or no extra to go back; --ez unsupported true for that line
+            // --es step WELCOME|OVERLAY|LINK, or no extra to go back; --ez unsupported true for that line
             ACTION_DEBUG_SETUP -> {
                 previewStep = intent.getStringExtra("step")?.let { runCatching { SetupStep.valueOf(it) }.getOrNull() }
                 previewUnsupported = intent.getBooleanExtra("unsupported", false) // onResume, next, reads it
@@ -328,6 +360,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         canOverlay = Settings.canDrawOverlays(this)
+        if (previewSentToSettings && canOverlay && previewStep == SetupStep.OVERLAY) previewStep = SetupStep.LINK
+        previewSentToSettings = false
         linkGranted = LinkAccess.granted(this)
         tileAdded = NameDropTile.isAdded(this)
         warning = when {
@@ -372,6 +406,8 @@ class MainActivity : ComponentActivity() {
         onOpenNfcSettings: () -> Unit,
         /** Under Settings (or on its way there): the ripple stops, as nobody can see it. */
         covered: Boolean,
+        /** Done sliding in after the setup: only now may the card editor open by itself. */
+        arrived: Boolean,
     ) {
         LocalView.current.keepScreenOn = true // reader mode only runs while we're on screen
         val phase by NfcState.phase.collectAsState()
@@ -444,6 +480,7 @@ class MainActivity : ComponentActivity() {
             MyCardSection(
                 onSave = { MyCard.save(this@MainActivity, it); AppLog.i("your card was saved (typed)") },
                 startTyping = !hasCard,
+                arrived = arrived,
             )
         }
         }
@@ -465,9 +502,9 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    private fun copyCommand() {
+    private fun copy(command: String) {
         val clipboard = getSystemService(android.content.ClipboardManager::class.java)
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", LinkAccess.command(this)))
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", command))
     }
 
     /** Hands a received card to Contacts to save, as after a swap. */

@@ -1,5 +1,8 @@
 package io.github.warren.namedrop.ui
 
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
@@ -291,6 +294,11 @@ fun PlainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
     )
 }
+
+/** A small line drawing beside text, or alone with a [description]. */
+@Composable
+fun Symbol(@DrawableRes symbol: Int, color: Color, modifier: Modifier = Modifier, description: String? = null) =
+    Image(painterResource(symbol), description, modifier.size(20.dp), colorFilter = ColorFilter.tint(color))
 
 /** An iOS-style switch: 51 x 31, green when on, a white knob that springs across. */
 @Composable
