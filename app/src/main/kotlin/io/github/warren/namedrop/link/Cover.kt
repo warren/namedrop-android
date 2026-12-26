@@ -12,6 +12,7 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -275,7 +276,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
      * and become a single Cancel, as on the iPhone.
      */
     @Composable
-    private fun Buttons(merged: Boolean) {
+    private fun Buttons(merged: Boolean, canShare: Boolean) {
         val p by animateFloatAsState(if (merged) 1f else 0f, tween(380, easing = FastOutSlowInEasing), label = "merge")
         val cancel = stringResource(if (nobodyShared) R.string.cover_done else android.R.string.cancel)
         BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
@@ -290,6 +291,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
             WhitePill(
                 if (merged) cancel else stringResource(R.string.cover_share),
                 Modifier.width(w).offset { IntOffset(((w + gap) + (mid - w - gap) * p).roundToPx(), 0) },
+                enabled = merged || canShare,
             ) { if (merged) onCancel() else onShare?.invoke() }
         }
     }
@@ -340,7 +342,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     Text(text, style = titleStyle, color = Ios.colors.label)
                 }
                 when {
-                    asking || nobodyShared -> Text(
+                    // Without a card of ours, the note below takes the title's place.
+                    (asking && card != null) || nobodyShared -> Text(
                         stringResource(if (nobodyShared) R.string.cover_cancelled else R.string.cover_title),
                         style = titleStyle,
                         color = Ios.colors.label,
@@ -348,8 +351,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     )
                     // Our user has answered; the iPhone's user hasn't yet.
                     chosen && !finished -> Busy(stringResource(R.string.cover_waiting))
-                    // A poster has no room for it under the name.
-                    myPoster != null && status.isNotBlank() -> Busy(status)
+                    // A poster has no room for it under the name, and without a card there is no name.
+                    (myPoster != null || card == null) && status.isNotBlank() -> Busy(status)
                 }
                 @Composable
                 fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier) = Column(
@@ -378,6 +381,14 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     }
                     if (onPoster) PosterCard(card.fullName, h, leaving, line) else Card(card.fullName, card.photo, line, leaving)
                 }
+                // No card set up yet: say so where it would be. It leaves the way a card does.
+                if (card == null && (asking || chosen)) Text(
+                    stringResource(R.string.cover_no_card),
+                    style = Ios.type.body.copy(fontSize = 20.sp, lineHeight = 27.sp),
+                    color = Ios.colors.label,
+                    textAlign = TextAlign.Center,
+                    modifier = leaving.align(Alignment.Center).padding(horizontal = 36.dp),
+                )
                 if (other != null) {
                     val onPoster = other.poster != null
                     val line = @Composable {
@@ -396,7 +407,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     when {
                         // Their card is here and Contacts is about to open with it: nothing left to press.
                         finished && theirs != null -> Unit
-                        asking || chosen -> Buttons(merged = chosen)
+                        asking || chosen -> Buttons(merged = chosen, canShare = card != null)
                         else -> Text(
                             stringResource(android.R.string.cancel),
                             style = Ios.type.body,
@@ -483,14 +494,16 @@ private fun CircledChevron(c: Color) {
     }
 }
 
-/** iOS's white capsule button, black text. */
+/** iOS's white capsule button, black text; greyed out unless [enabled]. */
 @Composable
-private fun WhitePill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun WhitePill(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val fill by animateColorAsState(if (enabled) Color.White else Color.White.copy(alpha = 0.18f), tween(380), label = "pill")
+    val ink by animateColorAsState(if (enabled) Color.Black else Color.White.copy(alpha = 0.35f), tween(380), label = "ink")
     Box(
-        modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Color.White).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(52.dp).clip(RoundedCornerShape(50)).background(fill).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Ios.type.body.copy(fontSize = 17.5.sp, fontWeight = FontWeight.SemiBold), color = Color.Black)
+        Text(text, style = Ios.type.body.copy(fontSize = 17.5.sp, fontWeight = FontWeight.SemiBold), color = ink)
     }
 }
 

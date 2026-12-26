@@ -41,6 +41,7 @@
     <string name="cover_share">Share</string>
     <string name="cover_receive_only">Receive Only</string>
     <string name="cover_title">Share Your Contact</string>
+    <string name="cover_no_card">Personal contact card is not set. You cannot share, but may still receive contacts.</string>
     <string name="cover_waiting">Waiting…</string>
     <string name="cover_cancelled">Sharing Canceled</string>
     <string name="cover_done">Done</string>

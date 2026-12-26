@@ -282,11 +282,6 @@ object LinkController {
         asked = true
         rescheduleTimeout(AFTER_HELLO_MS)
         val c = choice
-        if (MyCard.card.value == null) {
-            AppLog.i("no card set up: answering Receive Only")
-            c.complete(false)
-            return
-        }
         main.post {
             cover.ask(
                 share = { c.complete(true); AppLog.i("user chose Share") },
