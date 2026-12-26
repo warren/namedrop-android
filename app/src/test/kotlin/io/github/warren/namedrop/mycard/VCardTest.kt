@@ -2,6 +2,7 @@ package io.github.warren.namedrop.mycard
 
 import io.github.warren.namedrop.mycard.ContactCard.Label
 import io.github.warren.namedrop.mycard.ContactCard.Labeled
+import io.github.warren.namedrop.poster.CallingCard
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,9 +95,14 @@ class VCardTest {
     }
 
     @Test
-    fun myCardNeedsNameAndPhoneOrEmail() {
+    fun myCardNeedsOnlyAName() {
         assertNull(MyCard.fromVCard(VCard.write(ContactCard(firstName = "", phones = listOf(Labeled(Label.MOBILE, "555"))))))
-        assertNull(MyCard.fromVCard(VCard.write(ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, " "))))))
+        // An iPhone takes a card with only a name, as long as it comes with a handle, even an empty one.
+        val nameOnly = MyCard.fromVCard(VCard.write(ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, " ")))))!!
+        assertEquals("Ada", nameOnly.fullName)
+        assertTrue(ContactCard(photo = byteArrayOf(1)).isBlank)
+        assertTrue(!nameOnly.isBlank)
+        assertEquals(mapOf("phone" to mapOf("_0" to "")), nameOnly.toOurCard().handle)
         // Whatever is typed is kept, "@" or not.
         assertEquals("not an email", MyCard.fromVCard(VCard.write(ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, "not an email")))))?.emails?.single()?.value)
         val phoneOnly = ContactCard(firstName = "Ada", phones = listOf(Labeled(Label.MOBILE, "555-0100")))
@@ -104,6 +110,20 @@ class VCardTest {
         val emailOnly = ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, "ada@example.com")))
         assertEquals(mapOf("email" to mapOf("_0" to "ada@example.com")), emailOnly.toOurCard().handle)
         assertEquals("Ada", emailOnly.toOurCard().fullName)
+    }
+
+    @Test
+    fun callingCardFromASharedContact() {
+        val image = ByteArray(5_000) { (it * 7).toByte() }
+        val plain = VCard.write(ContactCard(firstName = "Ada"))
+        assertNull(VCard.callingCard(plain))
+        val shared = CallingCard.addTo(plain, image)
+        assertArrayEquals(image, VCard.callingCard(shared))
+        assertEquals("Ada", VCard.read(shared).fullName)
+        // As vCard 2.1 writes it, with the look of the name first.
+        val old = "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Ada\r\nX-CALL-BACKGROUND-METADATA:{\"weight\":400}\r\n" +
+            "X-CALL-BACKGROUND;ENCODING=BASE64;JPEG:" + java.util.Base64.getEncoder().encodeToString(image).chunked(70).joinToString("\r\n ") + "\r\n\r\nEND:VCARD\r\n"
+        assertArrayEquals(image, VCard.callingCard(old.toByteArray()))
     }
 
     @Test

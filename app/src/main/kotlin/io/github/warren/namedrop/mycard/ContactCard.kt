@@ -90,8 +90,11 @@ data class ContactCard(
     val usablePhones get() = phones.filter { it.value.isNotBlank() }
     val usableEmails get() = emails.filter { it.value.isNotBlank() }
 
-    /** A name, and a phone number or an email to use as the AirDrop handle. */
-    val isComplete get() = fullName.isNotEmpty() && (usablePhones.isNotEmpty() || usableEmails.isNotEmpty())
+    /** A name is all an iPhone needs (PROTOCOL.md 4.3). */
+    val isComplete get() = fullName.isNotEmpty()
+
+    /** Every field blank; the photo doesn't count. */
+    val isBlank get() = copy(photo = null) == ContactCard()
 
     /** Data classes compare ByteArray by reference; compare the photo by content. */
     override fun equals(other: Any?): Boolean = other is ContactCard && fields() == other.fields() &&

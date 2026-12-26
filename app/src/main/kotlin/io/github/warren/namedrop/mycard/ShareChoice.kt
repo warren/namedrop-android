@@ -38,7 +38,7 @@ object ShareChoice {
      * any ("mobile", "home"); [service] a social profile's service; [value] what's shown.
      */
     data class Item(val key: String, val kind: Kind, val value: String, val label: ContactCard.Label? = null, val service: String? = null) {
-        /** A phone number or an email: an iPhone needs at least one to keep the card. */
+        /** A phone number or an email. */
         val isHandle get() = kind == Kind.PHONE || kind == Kind.EMAIL
     }
 
@@ -94,13 +94,9 @@ object ShareChoice {
     fun rememberFor(context: Context, theirs: ContactCard, leftOut: Set<String>) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { personKeys(theirs).forEach { putStringSet(it, leftOut) } }
 
-    /**
-     * The card that goes: name and photo, plus exactly the items not in [leftOut]. If that leaves
-     * no phone or email (an iPhone drops such a card), the first one goes too, and nothing else.
-     */
+    /** The card that goes: name and photo, plus exactly the items not in [leftOut], which can be all of them. */
     fun apply(card: ContactCard, leftOut: Set<String>): ContactCard {
-        val keep = items(card).filter { it.key !in leftOut }.map { it.key }.toMutableSet()
-        if (items(card).none { it.isHandle && it.key in keep }) items(card).firstOrNull { it.isHandle }?.let { keep += it.key }
+        val keep = items(card).filter { it.key !in leftOut }.map { it.key }.toSet()
         val work = WORK_KEY in keep
         return card.copy(
             phones = card.usablePhones.filter { phoneKey(it.value) in keep },

@@ -236,6 +236,10 @@ object VCard {
         return out.toString()
     }
 
+    /** The full-screen picture Google Contacts adds to a contact it shares (PROTOCOL.md 4.7), or null. */
+    fun callingCard(bytes: ByteArray): ByteArray? =
+        logicalLines(String(bytes, Charsets.UTF_8)).mapNotNull(::split).firstOrNull { it.name == "X-CALL-BACKGROUND" }?.let(::photoBytes)
+
     private fun logicalLines(text: String): List<String> {
         val out = mutableListOf<String>()
         // One buffer for the line being joined: a photo is thousands of folded lines.

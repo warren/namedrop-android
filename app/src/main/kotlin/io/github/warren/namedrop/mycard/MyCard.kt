@@ -24,7 +24,7 @@ object MyCard {
         _card.value = fromVCard(bytes)
     }
 
-    /** A card from vCard bytes, or null if it lacks a name or both a phone number and an email. */
+    /** A card from vCard bytes, or null if it lacks a name. */
     fun fromVCard(bytes: ByteArray): ContactCard? {
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) return null
         return VCard.read(bytes).takeIf { it.isComplete }
@@ -39,6 +39,13 @@ object MyCard {
     /** Puts [photo] on the saved card, or takes it off when null, and leaves the rest alone. Does nothing without a card yet. */
     fun savePhoto(context: Context, photo: ByteArray?) {
         _card.value?.let { save(context, it.copy(photo = photo)) }
+    }
+
+    /** Back to having no card: the photo and the poster go with it. */
+    fun remove(context: Context) {
+        file(context).delete()
+        _card.value = null
+        MyPoster.save(context, null)
     }
 
     fun save(context: Context, card: ContactCard) {
@@ -56,11 +63,14 @@ object MyCard {
     }
 }
 
-/** What we send: iOS drops a card that comes without a handle; a phone number is preferred. */
+/**
+ * What we send. An iPhone drops a card that comes without a handle, but takes an empty one, so a
+ * card with only a name still arrives. A phone number is preferred.
+ */
 fun ContactCard.toOurCard(): OurCard {
     val digits = usablePhones.map { VCard.phoneDigits(it.value) }
     val handle = digits.firstOrNull { it.isNotEmpty() }?.let(AirDropHandlers::phoneHandle)
         ?: usableEmails.firstOrNull()?.let { AirDropHandlers.emailHandle(it.value.trim()) }
-        ?: AirDropHandlers.phoneHandle(usablePhones.first().value.trim())
+        ?: AirDropHandlers.phoneHandle(usablePhones.firstOrNull()?.value?.trim().orEmpty())
     return OurCard(fullName, handle, VCard.write(this))
 }

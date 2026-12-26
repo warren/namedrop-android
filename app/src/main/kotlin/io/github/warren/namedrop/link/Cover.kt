@@ -51,8 +51,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.material3.BottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -99,8 +104,8 @@ import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
 import io.github.warren.namedrop.ui.SheetGrabber
 import io.github.warren.namedrop.ui.SheetShape
+import io.github.warren.namedrop.ui.SheetTopGap
 import io.github.warren.namedrop.ui.Spinner
-import io.github.warren.namedrop.ui.rememberIosSheetState
 import io.github.warren.namedrop.ui.theme.Ios
 import io.github.warren.namedrop.ui.theme.NameDropTheme
 import io.github.warren.namedrop.ui.theme.SheetColors
@@ -312,12 +317,14 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 val sent = other != null || (finished && !nobodyShared)
                 val leave = remember { Animatable(0f) }
                 val arrive = remember { Animatable(0f) }
+                // Without a card of ours there is no swap to show: the note just fades into their card.
+                val slides = card != null
                 LaunchedEffect(sent, other != null) {
                     if (!sent) return@LaunchedEffect
-                    leave.animateTo(1f, tween(420, easing = FastOutLinearInEasing))
-                    if (other != null) arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
+                    leave.animateTo(1f, tween(if (slides) 420 else 150, easing = FastOutLinearInEasing))
+                    if (other != null) arrive.animateTo(1f, tween(if (slides) 520 else 200, easing = LinearOutSlowInEasing))
                 }
-                val travel = LocalWindowInfo.current.containerSize.height * 0.75f
+                val travel = if (slides) LocalWindowInfo.current.containerSize.height * 0.75f else 0f
                 // Their Contact Poster, if they have one, fills the screen behind everything, as on the iPhone.
                 other?.poster?.let { poster ->
                     PosterFace(poster, Modifier.graphicsLayer { alpha = arrive.value })
@@ -325,7 +332,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 val leaving = Modifier.graphicsLayer {
                     translationY = -travel * leave.value
                     alpha = 1f - leave.value
-                    val r = 40.dp.toPx() * leave.value
+                    val r = if (slides) 40.dp.toPx() * leave.value else 0f
                     renderEffect = if (r > 0f) BlurEffect(r, r) else null
                 }
                 // Ours fills it until then.
@@ -377,11 +384,14 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 if (card != null) {
                     val onPoster = myPoster != null
                     val line = @Composable {
-                        SharedLine(ShareChoice.apply(card, leftOut), enabled = asking, onPoster = onPoster) { picking = true }
+                        // Nothing on the card to pick from: no line at all.
+                        if (ShareChoice.items(card).isNotEmpty()) {
+                            SharedLine(ShareChoice.apply(card, leftOut), enabled = asking, onPoster = onPoster) { picking = true }
+                        }
                     }
                     if (onPoster) PosterCard(card.fullName, h, leaving, line) else Card(card.fullName, card.photo, line, leaving)
                 }
-                // No card set up yet: say so where it would be. It leaves the way a card does.
+                // No card set up yet: say so where it would be.
                 if (card == null && (asking || chosen)) Text(
                     stringResource(R.string.cover_no_card),
                     style = Ios.type.body.copy(fontSize = 20.sp, lineHeight = 27.sp),
@@ -453,7 +463,7 @@ private fun PosterFace(poster: Poster, modifier: Modifier) = Box(modifier.fillMa
 @Composable
 private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = true, onPoster: Boolean = false, onClick: () -> Unit) {
     val values = ShareChoice.items(card).sortedByDescending { it.isHandle }
-    val first = values.firstOrNull()?.let(::shownValue) ?: return
+    val first = values.firstOrNull()?.let(::shownValue) ?: if (summary) stringResource(R.string.cover_name_only) else return
     // Ours says what kinds go ("Phone & Email"), as the iPhone does; theirs shows their number.
     val kinds = ShareChoice.kinds(values).map { kindName(it) }
     val lineStyle = Ios.type.body.copy(fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
@@ -470,7 +480,7 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = t
         if (summary) {
             val andMore = stringResource(R.string.cover_and_more)
             Text(
-                ShareChoice.joinNames(kinds) { andMore.format(it) },
+                if (kinds.isEmpty()) first else ShareChoice.joinNames(kinds) { andMore.format(it) },
                 style = lineStyle, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         } else {
@@ -508,27 +518,40 @@ private fun WhitePill(text: String, modifier: Modifier = Modifier, enabled: Bool
 }
 
 /**
- * A tray like the card editor's: it slides up, and a pull down (or [onClose]) puts it away. Drawn
+ * A tray like the card editor's, but lower: it opens at 40 % of the screen, a swipe up maximizes it,
+ * and a pull down (or [onClose]) puts it away. Drawn
  * in place, because the editor's kind opens a window of its own, which an overlay can't.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickerTray(open: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val sheet = rememberIosSheetState()
+    val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded))
     LaunchedEffect(open) { if (open) sheet.show() else if (sheet.isVisible) sheet.hide() }
     if (!open && !sheet.isVisible) return
-    SheetColors {
-        BottomSheet(
-            state = sheet,
-            onDismissRequest = onClose,
-            backHandlerEnabled = false, // the overlay catches Back itself
-            shape = SheetShape,
-            containerColor = Ios.colors.groupedBackground,
-            dragHandle = { SheetGrabber() },
-            contentWindowInsets = { WindowInsets(0) },
-        ) { content() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // All the way up it reaches as high as the card editor. Material opens a sheet to half the
+        // height it's given, so to open lower than that, its space goes on [below] the screen's edge.
+        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SheetTopGap
+        val height = maxOf((maxHeight * (1 - TRAY_OPENS_AT) - top) * 2, maxHeight - top)
+        val below = top + height - maxHeight
+        Box(Modifier.fillMaxWidth().offset(y = top).wrapContentHeight(Alignment.Top, unbounded = true).height(height)) {
+            SheetColors {
+                BottomSheet(
+                    state = sheet,
+                    onDismissRequest = onClose,
+                    backHandlerEnabled = false, // the overlay catches Back itself
+                    shape = SheetShape,
+                    containerColor = Ios.colors.groupedBackground,
+                    dragHandle = { SheetGrabber() },
+                    contentWindowInsets = { WindowInsets(0) },
+                ) { Box(Modifier.padding(bottom = below)) { content() } }
+            }
+        }
     }
 }
+
+/** How much of the screen the tray covers when it opens. */
+private const val TRAY_OPENS_AT = 0.4f
 
 /**
  * "Information to Share": a row for each of your numbers and emails, ticked when it will go.
@@ -539,8 +562,8 @@ private fun SharePicker(card: ContactCard, leftOut: Set<String>, onSave: (Set<St
     var out by remember(leftOut) { mutableStateOf(leftOut) }
     // The same list the swap sends from: what's ticked here is exactly what goes.
     val rows = ShareChoice.items(card)
-    val canSave = rows.any { it.isHandle && it.key !in out }
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.7f).navigationBarsPadding()) {
+    val canSave = rows.any { it.key !in out }
+    Column(Modifier.fillMaxWidth().fillMaxHeight().navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
             Text(
                 stringResource(R.string.cover_info_title),
@@ -549,12 +572,11 @@ private fun SharePicker(card: ContactCard, leftOut: Set<String>, onSave: (Set<St
                 modifier = Modifier.align(Alignment.Center),
             )
             Box(
-                Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(50))
-                    .background(if (canSave) Ios.colors.tint else Ios.colors.fill)
+                Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(8.dp))
                     .clickable(enabled = canSave, role = Role.Button) { onSave(out) }
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
             ) {
-                Text(stringResource(R.string.cover_save), style = Ios.type.headline, color = if (canSave) Ios.colors.onTint else Ios.colors.tertiaryLabel)
+                Text(stringResource(R.string.cover_save), style = Ios.type.headline, color = if (canSave) Ios.colors.tint else Ios.colors.tertiaryLabel)
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {

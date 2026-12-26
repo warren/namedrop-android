@@ -72,6 +72,17 @@ class MyPoster private constructor(val lines: String, val poster: Poster) {
                 .onFailure { f.failWrite(out); AppLog.e("couldn't save the poster", it) }
         }
 
+        /** A poster of the middle of [image], as much of it as fills the screen (a contact's calling card, say). */
+        suspend fun make(context: Context, image: ByteArray): MyPoster = withContext(Dispatchers.Default) {
+            val photo = Photos.decodeToFill(image, WIDTH, HEIGHT)
+            val scale = minOf(photo.width.toDouble() / WIDTH, photo.height.toDouble() / HEIGHT)
+            val w = (WIDTH * scale).toInt().coerceIn(1, photo.width)
+            val h = (HEIGHT * scale).toInt().coerceIn(1, photo.height)
+            val left = (photo.width - w) / 2
+            val top = (photo.height - h) / 2
+            make(context, photo, Rect(left, top, left + w, top + h))
+        }
+
         /** A poster of the [crop] part of [photo], which fills the screen. Takes about 2 s. */
         suspend fun make(context: Context, photo: Bitmap, crop: Rect): MyPoster = withContext(Dispatchers.Default) {
             val s = SHAPE

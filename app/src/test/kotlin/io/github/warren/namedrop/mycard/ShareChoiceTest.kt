@@ -76,16 +76,15 @@ class ShareChoiceTest {
     }
 
     @Test
-    fun leavingOutEverythingClearsEveryItemFieldButKeepsNamePhotoAndOneHandle() {
+    fun leavingOutEverythingClearsEveryItemFieldButKeepsNameAndPhoto() {
         val card = ShareChoice.apply(full, keys(full).toSet())
-        // An iPhone drops a card with no phone or email, so the first one still goes.
-        assertEquals(listOf(keys(full).first()), keys(card))
+        assertTrue(keys(card).isEmpty())
+        assertEquals(mapOf("phone" to mapOf("_0" to "")), card.toOurCard().handle)
         val blank = ContactCard()
         for ((name, kind) in ShareChoice.FIELDS) {
             val f = ContactCard::class.java.getDeclaredField(name).apply { isAccessible = true }
             when (kind) {
                 null -> assertTrue("$name always goes", f.get(card).let { it == f.get(full) || (it is ByteArray && it.contentEquals(full.photo)) })
-                Kind.PHONE -> Unit
                 else -> assertEquals("$name is left out", f.get(blank), f.get(card))
             }
         }

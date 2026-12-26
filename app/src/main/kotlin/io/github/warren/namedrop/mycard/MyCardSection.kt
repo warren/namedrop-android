@@ -15,8 +15,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
 import kotlinx.coroutines.CoroutineScope
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.SheetState
 import androidx.compose.runtime.key
 import androidx.compose.foundation.clickable
@@ -25,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,20 +75,17 @@ import io.github.warren.namedrop.AppLog
 import io.github.warren.namedrop.R
 import io.github.warren.namedrop.mycard.ContactCard.Label
 import io.github.warren.namedrop.poster.PosterThumbnail
+import io.github.warren.namedrop.ui.IosSheet
 import io.github.warren.namedrop.ui.Avatar
 import io.github.warren.namedrop.ui.PencilIcon
 import io.github.warren.namedrop.ui.EditCircle
 import io.github.warren.namedrop.ui.RowTextField
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
-import io.github.warren.namedrop.ui.SheetBar
 import io.github.warren.namedrop.ui.PillButton
-import io.github.warren.namedrop.ui.SheetGrabber
-import io.github.warren.namedrop.ui.SheetShape
 import io.github.warren.namedrop.ui.rememberIosSheetState
 import io.github.warren.namedrop.ui.theme.Ios
 import io.github.warren.namedrop.ui.theme.SheetColors
-import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
@@ -97,15 +97,17 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * "Your card": shows the card we send; tapping it opens the editor in a sheet over the screen, the
- * way iOS Contacts does. (Sharing a contact into the app from elsewhere also sets it; see
+ * "Your card": shows the card we send; tapping it opens the editor in a sheet over the screen
+ * (once that has [arrived], if it's sliding in). (Sharing a contact into the app from elsewhere also sets it; see
  * [ImportCardActivity].)
  */
 @Composable
-fun MyCardSection(onSave: (ContactCard) -> Unit, startTyping: Boolean = false, showTitle: Boolean = true) {
+fun MyCardSection(onSave: (ContactCard) -> Unit, startTyping: Boolean = false, arrived: Boolean = true, showTitle: Boolean = true) {
     val card by MyCard.card.collectAsState()
     var editing by rememberSaveable { mutableStateOf(startTyping) }
     val current = card
+    // What was typed so far, when the editor was closed before the card had a name.
+    var draft by remember { mutableStateOf<CardEditorState?>(null) }
 
     Section(header = if (showTitle) stringResource(R.string.mycard_title) else null) {
         SectionRow(onClick = { editing = true }) {
@@ -115,35 +117,52 @@ fun MyCardSection(onSave: (ContactCard) -> Unit, startTyping: Boolean = false, s
                 Avatar(current.fullName, current.photo, 44.dp)
                 Column(Modifier.weight(1f)) {
                     Text(current.fullName, style = Ios.type.headline, color = Ios.colors.label)
-                    Text(
-                        current.usablePhones.firstOrNull()?.value?.let(PhoneFormat::display) ?: current.usableEmails.firstOrNull()?.value.orEmpty(),
-                        style = Ios.type.subheadline,
-                        color = Ios.colors.secondaryLabel,
-                    )
+                    val line = current.usablePhones.firstOrNull()?.value?.let(PhoneFormat::display) ?: current.usableEmails.firstOrNull()?.value
+                    if (line != null) Text(line, style = Ios.type.subheadline, color = Ios.colors.secondaryLabel)
                 }
                 PencilIcon()
             }
         }
     }
-    if (editing) {
+    if (editing && arrived) {
         CardSheet(
             current,
-            onSave = { onSave(it); editing = false },
-            onClose = { editing = false },
+            draft,
+            onSave = onSave,
+            onClose = { unfinished -> draft = unfinished; editing = false },
         )
     }
 }
 
 /**
- * The editor in an iOS-style sheet: Cancel, the title and Save along the top, the form below. An
- * import's review comes up as a second sheet over it, as iOS does for a task within a task.
+ * The editor in an iOS-style sheet. It has no buttons: the card is saved as it's typed, and pulling
+ * the sheet down (or Back) closes it. Closing it with every field empty takes the card away; with
+ * only the name missing, [onClose] gets the form back to carry on with later. An import's review
+ * comes up as a second sheet over it, as iOS does for a task within a task.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onClose: () -> Unit) {
+private fun CardSheet(current: ContactCard?, draft: CardEditorState?, onSave: (ContactCard) -> Unit, onClose: (unfinished: CardEditorState?) -> Unit) {
     val sheet = rememberIosSheetState()
     val scope = rememberCoroutineScope()
-    val state = remember { CardEditorState(current) }
+    val state = remember { draft ?: CardEditorState(current) }
+    var saved by remember { mutableStateOf(state.build()) }
+    fun saveNow() {
+        val built = state.build()
+        // Without a name it isn't a card yet (or the name is being retyped): the last one stays.
+        if (built.isComplete && built != saved) {
+            saved = built
+            onSave(built)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.build() }.collectLatest {
+            delay(SAVE_AFTER_MS)
+            saveNow()
+        }
+    }
+    // Also at once when something comes over the app, such as a swap.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { saveNow() }
     // A chosen poster is saved on its own, perhaps after this sheet was closed and opened again.
     val savedPoster by MyPoster.current.collectAsState()
     LaunchedEffect(savedPoster) { state.poster = savedPoster }
@@ -159,21 +178,26 @@ private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onCl
             review = Review(incoming, source, items)
         }
     }
+    fun close() {
+        val built = state.build()
+        when {
+            built.isComplete -> { saveNow(); onClose(null) }
+            built.isBlank && current != null -> { MyCard.remove(context); onClose(null) }
+            built.isBlank && state.photo == null && state.poster == null -> onClose(null)
+            else -> {
+                Toast.makeText(context, R.string.mycard_needs_name, Toast.LENGTH_LONG).show()
+                onClose(state)
+            }
+        }
+    }
     SheetColors {
-        IosSheet(sheet, onDismissRequest = onClose) {
-            val built = state.build()
-            SheetBar(
-                title = stringResource(R.string.mycard_edit_title),
-                cancel = stringResource(R.string.mycard_cancel),
-                onCancel = { sheet.closeThen(scope, onClose) },
-                confirm = stringResource(R.string.mycard_save),
-                confirmEnabled = built.isComplete,
-                onConfirm = {
-                    sheet.closeThen(scope) {
-                        if (state.poster !== MyPoster.current.value) MyPoster.save(context, state.poster)
-                        onSave(built)
-                    }
-                },
+        IosSheet(sheet, onDismissRequest = ::close) {
+            Text(
+                stringResource(R.string.mycard_edit_title),
+                style = Ios.type.headline,
+                color = Ios.colors.label,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
             Column(
                 Modifier.verticalScroll(rememberScrollState()).imePadding().padding(top = 8.dp, bottom = 32.dp),
@@ -205,28 +229,13 @@ private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onCl
     }
 }
 
+/** The card is saved once typing pauses this long. */
+private const val SAVE_AFTER_MS = 400L
+
 /** Slides the sheet away first, then acts, so it doesn't vanish in one frame. */
 @OptIn(ExperimentalMaterial3Api::class)
 private fun SheetState.closeThen(scope: CoroutineScope, then: () -> Unit) {
     scope.launch { hide() }.invokeOnCompletion { then() }
-}
-
-/**
- * A sheet like iOS's: rounded top, a small grabber, and a strip of the dimmed screen above it.
- * A sheet over another sits [topGap] lower, so the one behind peeks out.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun IosSheet(state: SheetState, onDismissRequest: () -> Unit, topGap: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = state,
-        modifier = Modifier.statusBarsPadding().padding(top = topGap),
-        containerColor = Ios.colors.groupedBackground,
-        shape = SheetShape,
-        dragHandle = { SheetGrabber() },
-        content = content,
-    )
 }
 
 /** The two ways to fill the form from what's already on the phone. */
@@ -518,7 +527,7 @@ private fun PhotoPicker(state: CardEditorState, modifier: Modifier) {
             bitmap,
             onChoose = { crop ->
                 cropping = null
-                // Choosing is saving, and so is removing: the photo stays even if the rest of the form is cancelled.
+                // Not cancelled when the sheet closes: a chosen photo is always saved.
                 scope.launch(NonCancellable) {
                     val jpeg = withContext(Dispatchers.Default) { Photos.jpeg(bitmap, crop) }
                     state.photo = jpeg
