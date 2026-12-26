@@ -8,17 +8,17 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
@@ -30,8 +30,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,10 +46,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.BottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -65,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,7 +73,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -93,16 +91,20 @@ import io.github.warren.namedrop.poster.Poster
 import io.github.warren.namedrop.poster.PosterBackdrop
 import io.github.warren.namedrop.mycard.formatBirthday
 import io.github.warren.namedrop.mycard.SocialService
-import io.github.warren.namedrop.mycard.labelText
 import io.github.warren.namedrop.quietly
 import io.github.warren.namedrop.ui.Avatar
 import io.github.warren.namedrop.ui.CheckCircle
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
+import io.github.warren.namedrop.ui.SheetGrabber
+import io.github.warren.namedrop.ui.SheetShape
 import io.github.warren.namedrop.ui.Spinner
+import io.github.warren.namedrop.ui.rememberIosSheetState
 import io.github.warren.namedrop.ui.theme.Ios
 import io.github.warren.namedrop.ui.theme.NameDropTheme
 import io.github.warren.namedrop.ui.theme.SheetColors
+import io.github.warren.namedrop.poster.PosterCard
+import io.github.warren.namedrop.ui.BigName
 
 /**
  * A full-screen overlay over the Quick Share sheet, so the user can't pick a device in it (PROTOCOL.md
@@ -185,6 +187,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
         val frame = BackKeyFrame(context) { back() }.apply {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
+            setViewTreeOnBackPressedDispatcherOwner(o)
             addView(compose)
         }
         val params = WindowManager.LayoutParams(
@@ -303,18 +306,19 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 val w = maxWidth
                 val other = theirs.takeIf { !asking }
                 val card = me
-                // As on the iPhone: our card flies up and blurs away, then theirs flies down into its place.
+                // As on the iPhone: our card flies up and blurs away, then theirs, if they shared, flies down into its place.
+                val sent = other != null || (finished && !nobodyShared)
                 val leave = remember { Animatable(0f) }
                 val arrive = remember { Animatable(0f) }
-                LaunchedEffect(other != null) {
-                    if (other == null) return@LaunchedEffect
+                LaunchedEffect(sent, other != null) {
+                    if (!sent) return@LaunchedEffect
                     leave.animateTo(1f, tween(420, easing = FastOutLinearInEasing))
-                    arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
+                    if (other != null) arrive.animateTo(1f, tween(520, easing = LinearOutSlowInEasing))
                 }
                 val travel = LocalWindowInfo.current.containerSize.height * 0.75f
                 // Their Contact Poster, if they have one, fills the screen behind everything, as on the iPhone.
                 other?.poster?.let { poster ->
-                    PosterFace(poster, other.name, Modifier.graphicsLayer { alpha = arrive.value })
+                    PosterFace(poster, Modifier.graphicsLayer { alpha = arrive.value })
                 }
                 val leaving = Modifier.graphicsLayer {
                     translationY = -travel * leave.value
@@ -323,9 +327,18 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                     renderEffect = if (r > 0f) BlurEffect(r, r) else null
                 }
                 // Ours fills it until then.
-                if (card != null) myPoster?.let { PosterFace(it.poster, card.fullName, leaving) }
+                if (card != null) myPoster?.let { PosterFace(it.poster, leaving) }
                 val titleStyle = Ios.type.headline.copy(fontSize = 20.sp)
                 val titleAt = Modifier.align(Alignment.TopCenter).offset(y = h * 0.105f)
+                @Composable
+                fun Busy(text: String) = Row(
+                    titleAt,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Spinner(Ios.colors.label, 20.dp)
+                    Text(text, style = titleStyle, color = Ios.colors.label)
+                }
                 when {
                     asking || nobodyShared -> Text(
                         stringResource(if (nobodyShared) R.string.cover_cancelled else R.string.cover_title),
@@ -334,26 +347,18 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                         modifier = titleAt,
                     )
                     // Our user has answered; the iPhone's user hasn't yet.
-                    chosen && !finished -> Row(
-                        titleAt,
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Spinner(Ios.colors.label, 20.dp)
-                        Text(stringResource(R.string.cover_waiting), style = titleStyle, color = Ios.colors.label)
-                    }
+                    chosen && !finished -> Busy(stringResource(R.string.cover_waiting))
+                    // A poster has no room for it under the name.
+                    myPoster != null && status.isNotBlank() -> Busy(status)
                 }
                 @Composable
-                fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier, face: Boolean = true) = Column(
+                fun Card(name: String, photo: ByteArray?, line: @Composable () -> Unit, layer: Modifier) = Column(
                     layer.fillMaxWidth().padding(top = h * 0.22f).padding(horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // With a poster, the poster is the face: photo and name stay laid out but unseen.
-                    Column(Modifier.graphicsLayer { alpha = if (face) 1f else 0f }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Avatar(name, photo, w * 0.6f)
-                        Spacer(Modifier.height(h * 0.10f))
-                        BigName(name)
-                    }
+                    Avatar(name, photo, w * 0.6f)
+                    Spacer(Modifier.height(h * 0.10f))
+                    BigName(name)
                     Spacer(Modifier.height(h * 0.04f))
                     line()
                     if (status.isNotBlank()) {
@@ -367,25 +372,22 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                 }
                 // Both stay laid out (one invisible), so nothing jumps mid-swap.
                 if (card != null) {
-                    Card(
-                        card.fullName,
-                        card.photo,
-                        { SharedLine(ShareChoice.apply(card, leftOut), enabled = asking) { picking = true } },
-                        leaving,
-                        face = myPoster == null,
-                    )
+                    val onPoster = myPoster != null
+                    val line = @Composable {
+                        SharedLine(ShareChoice.apply(card, leftOut), enabled = asking, onPoster = onPoster) { picking = true }
+                    }
+                    if (onPoster) PosterCard(card.fullName, h, leaving, line) else Card(card.fullName, card.photo, line, leaving)
                 }
                 if (other != null) {
-                    Card(
-                        other.name,
-                        other.card?.photo,
-                        { other.card?.let { SharedLine(it, enabled = false, summary = false) {} } },
-                        Modifier.graphicsLayer {
-                            translationY = -travel * (1f - arrive.value)
-                            alpha = arrive.value
-                        },
-                        face = other.poster == null,
-                    )
+                    val onPoster = other.poster != null
+                    val line = @Composable {
+                        other.card?.let { SharedLine(it, enabled = false, summary = false, onPoster = onPoster) {} } ?: Unit
+                    }
+                    val arriving = Modifier.graphicsLayer {
+                        translationY = -travel * (1f - arrive.value)
+                        alpha = arrive.value
+                    }
+                    if (onPoster) PosterCard(other.name, h, arriving, line) else Card(other.name, other.card?.photo, line, arriving)
                 }
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = h * 0.08f),
@@ -412,13 +414,8 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
                         .clickable(remember { MutableInteractionSource() }, indication = null) { picking = false },
                 )
             }
-            AnimatedVisibility(
-                picking,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
-            ) {
-                me?.let { card ->
+            me?.let { card ->
+                PickerTray(picking, onClose = { picking = false }) {
                     SharePicker(card, leftOut) { chosen ->
                         leftOut = chosen
                         pickedHere = true
@@ -431,42 +428,31 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     }
 }
 
-/** A poster filling the screen, darkened toward the bottom so the line and buttons over it stay readable. */
+/** A poster filling the screen, a touch darker toward the bottom, so a white name reads on a pale photo. */
 @Composable
-private fun PosterFace(poster: Poster, name: String, modifier: Modifier) = Box(modifier.fillMaxSize()) {
-    PosterBackdrop(poster, name)
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
+private fun PosterFace(poster: Poster, modifier: Modifier) = Box(modifier.fillMaxSize()) {
+    PosterBackdrop(poster, name = null)
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.56f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.2f))))
 }
 
-/** The name as the iPhone shows it: very large and bold, on up to two lines, smaller only if it won't fit. */
+/**
+ * The first number or email that will go, "+2" when more will, and the circled arrow that picks them.
+ * [onPoster]: white in a darker pill, as the iPhone draws it over a poster.
+ */
 @Composable
-private fun BigName(name: String) {
-    BasicText(
-        name,
-        style = Ios.type.largeTitle.copy(
-            fontWeight = FontWeight.Bold,
-            color = Ios.colors.label,
-            textAlign = TextAlign.Center,
-            lineHeight = 1.05.em,
-        ),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = 64.sp, stepSize = 2.sp),
-    )
-}
-
-/** The first number or email that will go, "+2" when more will, and the circled arrow that picks them. */
-@Composable
-private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = true, onClick: () -> Unit) {
+private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = true, onPoster: Boolean = false, onClick: () -> Unit) {
     val values = ShareChoice.items(card).sortedByDescending { it.isHandle }
     val first = values.firstOrNull()?.let(::shownValue) ?: return
     // Ours says what kinds go ("Phone & Email"), as the iPhone does; theirs shows their number.
     val kinds = ShareChoice.kinds(values).map { kindName(it) }
-    val lineStyle = Ios.type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    val lineStyle = Ios.type.body.copy(fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
+    // Without a poster: grey, a touch brighter than the usual secondary text.
+    val color = if (onPoster) Color.White else Ios.colors.secondaryLabel.copy(alpha = 0.72f)
     Row(
         Modifier.clip(RoundedCornerShape(50))
+            .then(if (onPoster) Modifier.background(Color.Black.copy(alpha = 0.2f)) else Modifier)
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = if (onPoster) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -474,19 +460,18 @@ private fun SharedLine(card: ContactCard, enabled: Boolean, summary: Boolean = t
             val andMore = stringResource(R.string.cover_and_more)
             Text(
                 ShareChoice.joinNames(kinds) { andMore.format(it) },
-                style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = lineStyle, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         } else {
-            Text(first, style = lineStyle, color = Ios.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = lineStyle, color = Ios.colors.tertiaryLabel)
+            Text(first, style = lineStyle, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (values.size > 1) Text(stringResource(R.string.cover_more, values.size - 1), style = lineStyle, color = if (onPoster) color.copy(alpha = 0.7f) else Ios.colors.tertiaryLabel)
         }
-        if (enabled) CircledChevron()
+        if (enabled) CircledChevron(color)
     }
 }
 
 @Composable
-private fun CircledChevron() {
-    val c = Ios.colors.secondaryLabel
+private fun CircledChevron(c: Color) {
     // A filled disc with the chevron cut out of it, as on the iPhone.
     Canvas(Modifier.size(18.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val w = 1.8.dp.toPx()
@@ -505,7 +490,30 @@ private fun WhitePill(text: String, modifier: Modifier = Modifier, onClick: () -
         modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Color.White).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Ios.type.body.copy(fontWeight = FontWeight.SemiBold), color = Color.Black)
+        Text(text, style = Ios.type.body.copy(fontSize = 17.5.sp, fontWeight = FontWeight.SemiBold), color = Color.Black)
+    }
+}
+
+/**
+ * A tray like the card editor's: it slides up, and a pull down (or [onClose]) puts it away. Drawn
+ * in place, because the editor's kind opens a window of its own, which an overlay can't.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickerTray(open: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val sheet = rememberIosSheetState()
+    LaunchedEffect(open) { if (open) sheet.show() else if (sheet.isVisible) sheet.hide() }
+    if (!open && !sheet.isVisible) return
+    SheetColors {
+        BottomSheet(
+            state = sheet,
+            onDismissRequest = onClose,
+            backHandlerEnabled = false, // the overlay catches Back itself
+            shape = SheetShape,
+            containerColor = Ios.colors.groupedBackground,
+            dragHandle = { SheetGrabber() },
+            contentWindowInsets = { WindowInsets(0) },
+        ) { content() }
     }
 }
 
@@ -519,45 +527,36 @@ private fun SharePicker(card: ContactCard, leftOut: Set<String>, onSave: (Set<St
     // The same list the swap sends from: what's ticked here is exactly what goes.
     val rows = ShareChoice.items(card)
     val canSave = rows.any { it.isHandle && it.key !in out }
-    SheetColors {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.7f)
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                .background(Ios.colors.groupedBackground)
-                // Taps on the panel stay in it.
-                .clickable(remember { MutableInteractionSource() }, indication = null) {}
-                .navigationBarsPadding(),
-        ) {
-            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
-                Text(
-                    stringResource(R.string.cover_info_title),
-                    style = Ios.type.headline,
-                    color = Ios.colors.label,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                Box(
-                    Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(50))
-                        .background(if (canSave) Ios.colors.tint else Ios.colors.fill)
-                        .clickable(enabled = canSave, role = Role.Button) { onSave(out) }
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
-                ) {
-                    Text(stringResource(R.string.cover_save), style = Ios.type.headline, color = if (canSave) Ios.colors.onTint else Ios.colors.tertiaryLabel)
-                }
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.7f).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
+            Text(
+                stringResource(R.string.cover_info_title),
+                style = Ios.type.headline,
+                color = Ios.colors.label,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            Box(
+                Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(50))
+                    .background(if (canSave) Ios.colors.tint else Ios.colors.fill)
+                    .clickable(enabled = canSave, role = Role.Button) { onSave(out) }
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+            ) {
+                Text(stringResource(R.string.cover_save), style = Ios.type.headline, color = if (canSave) Ios.colors.onTint else Ios.colors.tertiaryLabel)
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
-                Section {
-                    rows.forEachIndexed { i, item ->
-                        val chosen = item.key !in out
-                        SectionRow(
-                            onClick = { out = if (chosen) out + item.key else out - item.key },
-                            divider = i < rows.lastIndex,
-                            dividerInset = 54.dp,
-                        ) {
-                            CheckCircle(chosen)
-                            Column(Modifier.weight(1f)) {
-                                Text(itemLabel(item), style = Ios.type.footnote, color = Ios.colors.secondaryLabel)
-                                Text(shownValue(item), style = Ios.type.body, color = Ios.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            }
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
+            Section {
+                rows.forEachIndexed { i, item ->
+                    val chosen = item.key !in out
+                    SectionRow(
+                        onClick = { out = if (chosen) out + item.key else out - item.key },
+                        divider = i < rows.lastIndex,
+                        dividerInset = 54.dp,
+                    ) {
+                        CheckCircle(chosen)
+                        Column(Modifier.weight(1f)) {
+                            Text(itemLabel(item), style = Ios.type.footnote, color = Ios.colors.secondaryLabel)
+                            Text(shownValue(item), style = Ios.type.body, color = Ios.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -620,8 +619,10 @@ private class BackKeyFrame(context: Context, private val onBack: () -> Unit) : F
     }
 }
 
-/** Compose needs a lifecycle and saved state even outside an activity. */
-private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
+/** Compose needs a lifecycle and saved state even outside an activity, and Material's sheet a Back dispatcher. */
+private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDispatcherOwner {
+    /** Never told of a Back: [BackKeyFrame] handles those. */
+    override val onBackPressedDispatcher = OnBackPressedDispatcher(null)
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = registry

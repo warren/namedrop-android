@@ -149,10 +149,10 @@ $body
     }
 
     // Where the name goes, as shares of the visible part, from the bottom left.
-    const val TITLE_X = 0.122
-    const val TITLE_Y = 0.753
-    const val TITLE_W = 0.756
-    const val TITLE_H = 0.107
+    private const val TITLE_X = 0.122
+    private const val TITLE_Y = 0.753
+    private const val TITLE_W = 0.756
+    private const val TITLE_H = 0.107
 
     private fun model(s: Shape, media: String): ByteArray {
         val yes = Boxed(true)

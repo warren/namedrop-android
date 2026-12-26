@@ -36,6 +36,11 @@ object MyCard {
      */
     fun stored(card: ContactCard): ContactCard = VCard.read(VCard.write(card))
 
+    /** Puts [photo] on the saved card, or takes it off when null, and leaves the rest alone. Does nothing without a card yet. */
+    fun savePhoto(context: Context, photo: ByteArray?) {
+        _card.value?.let { save(context, it.copy(photo = photo)) }
+    }
+
     fun save(context: Context, card: ContactCard) {
         val bytes = VCard.write(card)
         val f = file(context)

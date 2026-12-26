@@ -6,7 +6,6 @@ import android.view.ViewGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,18 +46,19 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import io.github.warren.namedrop.R
-import io.github.warren.namedrop.poster.PosterMaker
-import io.github.warren.namedrop.poster.PosterName
 import io.github.warren.namedrop.ui.theme.Ios
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.graphics.graphicsLayer
+import io.github.warren.namedrop.poster.PosterCard
 
 /**
  * Crop a picked photo: drag and pinch it under a circle, then Choose. Fills the whole screen, with
  * the sheet's Cancel / title / Choose bar on top. [onChoose] gets the square of [bitmap] (in its own
  * pixels) that the circle covers. With a [posterName], the crop is a poster instead: the shape of an
- * iPhone's screen, with the name where the iPhone puts it.
+ * iPhone's screen, with the name where a swap shows it.
  */
 @Composable
 fun PhotoCropper(bitmap: Bitmap, posterName: String? = null, onChoose: (Rect) -> Unit, onCancel: () -> Unit) {
@@ -90,7 +90,7 @@ fun PhotoCropper(bitmap: Bitmap, posterName: String? = null, onChoose: (Rect) ->
             return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
         }
 
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             Canvas(
                 Modifier.fillMaxSize().pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
@@ -129,16 +129,12 @@ fun PhotoCropper(bitmap: Bitmap, posterName: String? = null, onChoose: (Rect) ->
                 }
             }
             if (posterName != null) {
-                with(LocalDensity.current) {
-                    // The name's area is measured from the bottom left of the poster.
-                    val fromCentre = frame.height * (0.5 - PosterMaker.TITLE_Y - PosterMaker.TITLE_H / 2)
-                    val height = (frame.height * PosterMaker.TITLE_H).toFloat().toDp()
-                    Box(
-                        Modifier.align(Alignment.Center).offset { IntOffset(0, fromCentre.roundToInt()) }
-                            .size((frame.width * PosterMaker.TITLE_W).toFloat().toDp(), height),
-                        contentAlignment = Alignment.Center,
-                    ) { if (height > 10.dp) PosterName(posterName, height) }
-                }
+                // The swap screen's own layout, shrunk to the crop: a poster fills the screen from top to bottom.
+                val shrink = with(LocalDensity.current) { frame.height / maxHeight.toPx() }
+                PosterCard(
+                    posterName, maxHeight,
+                    Modifier.graphicsLayer { scaleX = shrink; scaleY = shrink },
+                )
             }
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp),

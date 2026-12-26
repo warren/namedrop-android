@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.annotation.StringRes
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,11 +80,15 @@ import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
 import io.github.warren.namedrop.ui.SheetBar
 import io.github.warren.namedrop.ui.PillButton
+import io.github.warren.namedrop.ui.SheetGrabber
+import io.github.warren.namedrop.ui.SheetShape
+import io.github.warren.namedrop.ui.rememberIosSheetState
 import io.github.warren.namedrop.ui.theme.Ios
 import io.github.warren.namedrop.ui.theme.SheetColors
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
@@ -144,6 +144,9 @@ private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onCl
     val sheet = rememberIosSheetState()
     val scope = rememberCoroutineScope()
     val state = remember { CardEditorState(current) }
+    // A chosen poster is saved on its own, perhaps after this sheet was closed and opened again.
+    val savedPoster by MyPoster.current.collectAsState()
+    LaunchedEffect(savedPoster) { state.poster = savedPoster }
     // An import waiting for review: what it has, each value to tick or not.
     var review by remember { mutableStateOf<Review?>(null) }
     val context = LocalContext.current
@@ -164,7 +167,7 @@ private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onCl
                 cancel = stringResource(R.string.mycard_cancel),
                 onCancel = { sheet.closeThen(scope, onClose) },
                 confirm = stringResource(R.string.mycard_save),
-                confirmEnabled = built.isComplete && !state.makingPoster,
+                confirmEnabled = built.isComplete,
                 onConfirm = {
                     sheet.closeThen(scope) {
                         if (state.poster !== MyPoster.current.value) MyPoster.save(context, state.poster)
@@ -202,11 +205,6 @@ private fun CardSheet(current: ContactCard?, onSave: (ContactCard) -> Unit, onCl
     }
 }
 
-/** Hidden or full height: no half-open stop. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun rememberIosSheetState() = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-
 /** Slides the sheet away first, then acts, so it doesn't vanish in one frame. */
 @OptIn(ExperimentalMaterial3Api::class)
 private fun SheetState.closeThen(scope: CoroutineScope, then: () -> Unit) {
@@ -225,13 +223,8 @@ private fun IosSheet(state: SheetState, onDismissRequest: () -> Unit, topGap: Dp
         sheetState = state,
         modifier = Modifier.statusBarsPadding().padding(top = topGap),
         containerColor = Ios.colors.groupedBackground,
-        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-        dragHandle = {
-            Box(
-                Modifier.padding(top = 6.dp).size(width = 36.dp, height = 5.dp)
-                    .background(Ios.colors.tertiaryLabel, RoundedCornerShape(50)),
-            )
-        },
+        shape = SheetShape,
+        dragHandle = { SheetGrabber() },
         content = content,
     )
 }
@@ -347,7 +340,7 @@ class CardEditorState(initial: ContactCard?) {
     val note = TextFieldState(initial?.note.orEmpty())
     var photo by mutableStateOf(initial?.photo)
     var poster by mutableStateOf(MyPoster.current.value)
-    /** A poster is being made: Save waits for it. */
+    /** A poster is being made; it saves itself when it's done. */
     var makingPoster by mutableStateOf(false)
 
     fun build(): ContactCard {
@@ -525,9 +518,11 @@ private fun PhotoPicker(state: CardEditorState, modifier: Modifier) {
             bitmap,
             onChoose = { crop ->
                 cropping = null
-                scope.launch {
+                // Choosing is saving, and so is removing: the photo stays even if the rest of the form is cancelled.
+                scope.launch(NonCancellable) {
                     val jpeg = withContext(Dispatchers.Default) { Photos.jpeg(bitmap, crop) }
                     state.photo = jpeg
+                    MyCard.savePhoto(context, jpeg)
                     AppLog.i("photo set (${jpeg.size} B)")
                 }
             },
@@ -540,7 +535,7 @@ private fun PhotoPicker(state: CardEditorState, modifier: Modifier) {
         add = stringResource(if (state.photo == null) R.string.mycard_add_photo else R.string.mycard_edit_photo),
         onAdd = open,
         remove = stringResource(R.string.mycard_remove_photo),
-        onRemove = if (state.photo != null) ({ state.photo = null }) else null,
+        onRemove = if (state.photo != null) ({ state.photo = null; MyCard.savePhoto(context, null) }) else null,
     ) {
         Avatar(state.build().fullName, state.photo, PICTURE_HEIGHT, Modifier.clickable(onClick = open))
     }
@@ -571,7 +566,7 @@ private fun Picture(
     }
 }
 
-/** Your Contact Poster: pick a photo and place it, or remove it. Saved with the card. */
+/** Your Contact Poster: pick a photo and place it, or remove it. Either is saved at once. */
 @Composable
 private fun PosterPicker(state: CardEditorState, modifier: Modifier) {
     val context = LocalContext.current
@@ -597,9 +592,9 @@ private fun PosterPicker(state: CardEditorState, modifier: Modifier) {
             onChoose = { crop ->
                 cropping = null
                 state.makingPoster = true
-                scope.launch {
+                scope.launch(NonCancellable) {
                     runCatching { MyPoster.make(context, bitmap, crop) }
-                        .onSuccess { state.poster = it; AppLog.i("poster set (${it.lines.length} B)") }
+                        .onSuccess { state.poster = it; MyPoster.save(context, it); AppLog.i("poster set (${it.lines.length} B)") }
                         .onFailure(::failed)
                     state.makingPoster = false
                 }
@@ -614,7 +609,7 @@ private fun PosterPicker(state: CardEditorState, modifier: Modifier) {
         add = stringResource(if (poster == null) R.string.mycard_add_poster else R.string.mycard_edit_poster),
         onAdd = open,
         remove = stringResource(R.string.mycard_remove_poster),
-        onRemove = if (poster != null && !state.makingPoster) ({ state.poster = null }) else null,
+        onRemove = if (poster != null && !state.makingPoster) ({ state.poster = null; MyPoster.save(context, null) }) else null,
     ) {
         val width = PICTURE_HEIGHT * MyPoster.WIDTH / MyPoster.HEIGHT
         Box(

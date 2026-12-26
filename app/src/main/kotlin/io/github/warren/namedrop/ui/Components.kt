@@ -85,6 +85,11 @@ import kotlin.math.sin
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.warren.namedrop.ui.theme.Ios
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 
 /** Standard iOS margins: 16 dp to the section, 16 dp inside rows. */
 val ScreenMargin = 16.dp
@@ -525,3 +530,20 @@ fun Spinner(color: Color, size: Dp = 18.dp) {
 }
 
 private const val SPOKES = 8
+
+/** The name as the iPhone shows it: very large and bold, on up to two lines, smaller only if it won't fit. */
+@Composable
+fun BigName(name: String, largest: TextUnit = 64.sp) {
+    BasicText(
+        name,
+        style = Ios.type.largeTitle.copy(
+            fontWeight = FontWeight.ExtraBold,
+            color = Ios.colors.label,
+            textAlign = TextAlign.Center,
+            lineHeight = 1.05.em,
+        ),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = largest, stepSize = 2.sp),
+    )
+}

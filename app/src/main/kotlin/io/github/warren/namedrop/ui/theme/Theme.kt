@@ -75,7 +75,7 @@ private val Dark = Palette(
 /** Inter at one optical size, in the weights the app uses (one variable font file). */
 @OptIn(ExperimentalTextApi::class)
 private fun inter(opticalSize: Float) = FontFamily(
-    listOf(400, 500, 600, 700).map { w ->
+    listOf(400, 500, 600, 700, 800).map { w ->
         Font(
             R.font.inter_variable,
             weight = FontWeight(w),

@@ -35,14 +35,22 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import io.github.warren.namedrop.ui.BigName
 
 /**
  * Someone's Contact Poster, full screen, as an iPhone shows it: the photo filling the screen,
  * their name in the poster's style, and with depth on, the cut-out foreground over the name.
+ * Without a [name], just the photo.
  * Draws nothing until the layers are decoded.
  */
 @Composable
-fun PosterBackdrop(poster: Poster, name: String, modifier: Modifier = Modifier) {
+fun PosterBackdrop(poster: Poster, name: String?, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = constraints.maxWidth
@@ -52,6 +60,10 @@ fun PosterBackdrop(poster: Poster, name: String, modifier: Modifier = Modifier) 
             value = withContext(Dispatchers.Default) { fit.decode() }
         }
         val placed = layers ?: return@BoxWithConstraints
+        if (name == null) {
+            Layers(placed)
+            return@BoxWithConstraints
+        }
         val behind = placed.filter { !(poster.depth && it.layer.inFront) }
         val front = placed.filter { poster.depth && it.layer.inFront }
         Layers(behind)
@@ -81,6 +93,21 @@ fun PosterName(name: String, height: Dp, weight: Int = 510, color: Color = Color
         // The smallest size has to stay below the largest, in a small preview too.
         autoSize = TextAutoSize.StepBased(minFontSize = minOf(20f, largest.value / 2).sp, maxFontSize = largest, stepSize = 1.sp),
     )
+}
+
+/**
+ * The name over a poster on the swap screen, [height] tall: low, just above the [line] of what's shared
+ * and the buttons (measured on an iPhone). The crop screen shows the same in small.
+ */
+@Composable
+fun PosterCard(name: String, height: Dp, modifier: Modifier = Modifier, line: @Composable () -> Unit = {}) = Column(
+    modifier.fillMaxSize().padding(bottom = height * 0.174f).padding(horizontal = 28.dp),
+    verticalArrangement = Arrangement.Bottom,
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    BigName(name, largest = 60.sp)
+    Spacer(Modifier.height(height * 0.016f))
+    Box(Modifier.height(37.dp), contentAlignment = Alignment.Center) { line() }
 }
 
 /** Just the poster's photo, [width] wide, for a small preview. */
