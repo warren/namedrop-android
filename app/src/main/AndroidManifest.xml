@@ -24,6 +24,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_CONTACTS" />
         </intent>
+        <!-- Apps with an icon, only so the setup can name those already on the restricted-network list. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

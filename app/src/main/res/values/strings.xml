@@ -135,6 +135,11 @@
     <string name="setup_usb_connect">Plug your phone into your computer</string>
     <string name="setup_run_computer">On your computer, run:</string>
     <string name="setup_run">Run:</string>
+    <string name="setup_several_apps">This command contains multiple app IDs because your phone had already authorized the same network access for those apps. Excluding their IDs would revoke their access.</string>
+    <string name="setup_see_apps">See which apps</string>
+    <string name="setup_apps_title">Apps in this command</string>
+    <string name="setup_app_unknown">Unknown app</string>
+    <string name="setup_app_unknown_note">Most likely uninstalled</string>
     <string name="setup_wireless_debugging">Go to **Settings** &gt; **System** &gt; **Developer Options** &gt; [**Wireless Debugging**](android.settings.WIRELESS_DEBUGGING) and turn it on</string>
     <string name="setup_terminal_app">Install [Termux](https://termux.dev/en/). You need this app specifically; it\'s a Linux environment with `pkg`, the package manager used in the next steps</string>
     <string name="setup_terminal_upgrade">In Termux, update its packages:</string>

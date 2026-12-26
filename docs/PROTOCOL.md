@@ -258,6 +258,8 @@ Apps can't see or use restricted networks unless their uid is on the global sett
 - The entry is keyed by **uid**. An app update keeps the uid; uninstalling and reinstalling
   gives a new one, so the step has to be redone. Remove the entry before uninstalling, so a later
   app with the same uid doesn't inherit it.
+- Writing it replaces the whole list, so the app's command keeps the uids already there and says
+  whose they are. Uninstalled apps' uids stay on the list, and those have no name to show.
 - Being on the list also lets the app bypass VPN rules. Say so to users.
 
 With access:

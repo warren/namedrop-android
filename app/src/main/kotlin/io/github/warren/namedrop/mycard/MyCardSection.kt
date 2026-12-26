@@ -84,6 +84,7 @@ import io.github.warren.namedrop.ui.RowTextField
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
 import io.github.warren.namedrop.ui.PillButton
+import io.github.warren.namedrop.ui.ScreenMargin
 import io.github.warren.namedrop.ui.rememberIosSheetState
 import io.github.warren.namedrop.ui.theme.Ios
 import io.github.warren.namedrop.ui.theme.SheetColors
@@ -108,7 +109,7 @@ fun MyCardSection(onSave: (ContactCard) -> Unit) {
 
     if (current == null) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Callout(stringResource(R.string.mycard_not_set))
+            Callout(stringResource(R.string.mycard_not_set), Modifier.padding(horizontal = ScreenMargin))
             Section {
                 SectionRow(onClick = { editing = true }) {
                     Text(stringResource(R.string.mycard_set), style = Ios.type.body, color = Ios.colors.tint)

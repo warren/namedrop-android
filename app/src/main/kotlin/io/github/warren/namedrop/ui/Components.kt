@@ -147,20 +147,28 @@ fun Section(
     }
 }
 
-/** A warning with its symbol, in a tinted, outlined box. */
+/** A warning, or another note with its own [symbol] and [color], in a tinted, outlined box. [action]: a button below the text. */
 @Composable
-fun Callout(text: String) {
-    val color = Ios.colors.warning
+fun Callout(
+    text: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes symbol: Int = R.drawable.ic_warning,
+    color: Color = Ios.colors.warning,
+    action: (@Composable () -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(RowCorner)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = ScreenMargin)
+        modifier.fillMaxWidth()
             .background(color.copy(alpha = 0.14f), shape).border(1.dp, color.copy(alpha = 0.5f), shape)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Symbol(R.drawable.ic_warning, color, Modifier.size(26.dp))
-        Text(text, style = Ios.type.subheadline, color = Ios.colors.label)
+        Symbol(symbol, color, Modifier.size(26.dp))
+        Column {
+            Text(text, style = Ios.type.subheadline, color = Ios.colors.label)
+            action?.invoke()
+        }
     }
 }
 

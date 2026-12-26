@@ -201,6 +201,7 @@ class MainActivity : ComponentActivity() {
                 step = step,
                 slideMs = PUSH_MS,
                 linkCommand = LinkAccess.command(this@MainActivity),
+                linkApps = remember(step) { LinkAccess.apps(this@MainActivity) },
                 warning = warning,
                 onStart = onStart,
                 onGrantOverlay = {

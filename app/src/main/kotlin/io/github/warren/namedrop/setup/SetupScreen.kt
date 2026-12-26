@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.warren.namedrop.R
+import io.github.warren.namedrop.ui.Callout
 import io.github.warren.namedrop.ui.IosSheet
 import io.github.warren.namedrop.ui.PillButton
 import io.github.warren.namedrop.ui.PlainButton
@@ -101,6 +102,8 @@ fun SetupScreen(
     step: SetupStep,
     slideMs: Int,
     linkCommand: String,
+    /** The apps whose ids are in the command: more than one, and it says why. */
+    linkApps: List<ListedApp>,
     /** This phone seems to lack the AirDrop link: say so before anyone does the setup. */
     @StringRes warning: Int?,
     onStart: () -> Unit,
@@ -133,7 +136,7 @@ fun SetupScreen(
                         Section(Modifier.padding(top = 16.dp)) { Steps(OverlaySteps, onOpenSettings = { onGrantOverlay() }) }
                     }
                 }
-                SetupStep.LINK -> LinkPage(linkCommand, warning, onShareCommand, onCopy, onOpenSettings)
+                SetupStep.LINK -> LinkPage(linkCommand, linkApps, warning, onShareCommand, onCopy, onOpenSettings)
             }
         }
         Dots(step.ordinal, SetupStep.entries.size)
@@ -166,8 +169,11 @@ private fun ColumnScope.Middle(@StringRes warning: Int?, content: @Composable Co
     }
 }
 
-/** One thing to do: what, and the [code] to run for it. [copy]: what its copy button takes; without it, the button shares the code. */
-private class Todo(@param:StringRes val text: Int, val code: String? = null, val copy: String? = null)
+/**
+ * One thing to do: what, and the [code] to run for it. [copy]: what its copy button takes; without it,
+ * the button shares the code. [apps]: the apps whose ids are in the code, explained if there are several.
+ */
+private class Todo(@param:StringRes val text: Int, val code: String? = null, val copy: String? = null, val apps: List<ListedApp> = emptyList())
 
 private val OverlaySteps = listOf(Todo(R.string.setup_overlay_open), Todo(R.string.setup_overlay_find), Todo(R.string.setup_overlay_allow))
 
@@ -187,13 +193,14 @@ private fun Steps(todos: List<Todo>, onOpenSettings: (String) -> Unit, onShare: 
                     onClick = { if (todo.copy != null) onCopy(todo.copy) else onShare() },
                     modifier = Modifier.padding(top = 8.dp, bottom = 3.dp),
                 )
+                if (todo.apps.size > 1) SeveralApps(todo.apps)
             }
         }
     }
 }
 
 @Composable
-private fun LinkPage(command: String, @StringRes warning: Int?, onShare: () -> Unit, onCopy: (String) -> Unit, onOpenSettings: (String) -> Unit) {
+private fun LinkPage(command: String, apps: List<ListedApp>, @StringRes warning: Int?, onShare: () -> Unit, onCopy: (String) -> Unit, onOpenSettings: (String) -> Unit) {
     var onPhone by rememberSaveable { mutableStateOf(false) }
     val todos = if (!onPhone) {
         listOf(
@@ -201,7 +208,7 @@ private fun LinkPage(command: String, @StringRes warning: Int?, onShare: () -> U
             Todo(R.string.setup_dev_options),
             Todo(R.string.setup_usb_debugging),
             Todo(R.string.setup_usb_connect),
-            Todo(R.string.setup_run_computer, command),
+            Todo(R.string.setup_run_computer, command, apps = apps),
         )
     } else {
         listOf(
@@ -215,7 +222,7 @@ private fun LinkPage(command: String, @StringRes warning: Int?, onShare: () -> U
             // The ports are only on their screen: copy the rest, to type them after.
             Todo(R.string.setup_terminal_pair, "adb pair localhost:<<PAIRING_PORT>>", "adb pair localhost:"),
             Todo(R.string.setup_terminal_connect, "adb connect localhost:<<DEBUG_PORT>>", "adb connect localhost:"),
-            Todo(R.string.setup_run, command, command),
+            Todo(R.string.setup_run, command, command, apps),
         )
     }
     Column(
@@ -228,6 +235,39 @@ private fun LinkPage(command: String, @StringRes warning: Int?, onShare: () -> U
         Routes(onPhone, { onPhone = it }, Modifier.padding(horizontal = ScreenMargin).padding(top = 16.dp))
         Section(Modifier.padding(top = 16.dp)) {
             Steps(todos, onOpenSettings, onShare, onCopy)
+        }
+    }
+}
+
+/** Why the command has other apps' ids in it, and a sheet with whose they are. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SeveralApps(apps: List<ListedApp>) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Callout(stringResource(R.string.setup_several_apps), Modifier.padding(top = 8.dp, bottom = 3.dp), R.drawable.ic_info, Ios.colors.tint) {
+        Text(
+            stringResource(R.string.setup_see_apps),
+            style = Ios.type.subheadline.copy(fontWeight = FontWeight.SemiBold),
+            color = Ios.colors.tint,
+            modifier = Modifier.clickable(role = Role.Button) { open = true }.padding(vertical = 8.dp),
+        )
+    }
+    if (open) SheetColors {
+        IosSheet(rememberIosSheetState(), onDismissRequest = { open = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = 32.dp)) {
+                Text(stringResource(R.string.setup_apps_title), style = Ios.type.title2, color = Ios.colors.label, modifier = Modifier.padding(horizontal = 24.dp))
+                Section(Modifier.padding(top = 14.dp)) {
+                    apps.forEachIndexed { i, app ->
+                        SectionRow(divider = i < apps.lastIndex) {
+                            Column(Modifier.weight(1f)) {
+                                Text(app.name ?: stringResource(R.string.setup_app_unknown), style = Ios.type.body, color = Ios.colors.label)
+                                if (app.name == null) Text(stringResource(R.string.setup_app_unknown_note), style = Ios.type.footnote, color = Ios.colors.secondaryLabel)
+                            }
+                            Text("${app.uid}", style = Ios.type.body.copy(fontFamily = FontFamily.Monospace), color = Ios.colors.secondaryLabel)
+                        }
+                    }
+                }
+            }
         }
     }
 }
