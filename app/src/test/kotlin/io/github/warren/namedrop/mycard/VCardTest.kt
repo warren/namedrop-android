@@ -2,7 +2,6 @@ package io.github.warren.namedrop.mycard
 
 import io.github.warren.namedrop.mycard.ContactCard.Label
 import io.github.warren.namedrop.mycard.ContactCard.Labeled
-import io.github.warren.namedrop.poster.CallingCard
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,20 +109,6 @@ class VCardTest {
         val emailOnly = ContactCard(firstName = "Ada", emails = listOf(Labeled(Label.HOME, "ada@example.com")))
         assertEquals(mapOf("email" to mapOf("_0" to "ada@example.com")), emailOnly.toOurCard().handle)
         assertEquals("Ada", emailOnly.toOurCard().fullName)
-    }
-
-    @Test
-    fun callingCardFromASharedContact() {
-        val image = ByteArray(5_000) { (it * 7).toByte() }
-        val plain = VCard.write(ContactCard(firstName = "Ada"))
-        assertNull(VCard.callingCard(plain))
-        val shared = CallingCard.addTo(plain, image)
-        assertArrayEquals(image, VCard.callingCard(shared))
-        assertEquals("Ada", VCard.read(shared).fullName)
-        // As vCard 2.1 writes it, with the look of the name first.
-        val old = "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Ada\r\nX-CALL-BACKGROUND-METADATA:{\"weight\":400}\r\n" +
-            "X-CALL-BACKGROUND;ENCODING=BASE64;JPEG:" + java.util.Base64.getEncoder().encodeToString(image).chunked(70).joinToString("\r\n ") + "\r\n\r\nEND:VCARD\r\n"
-        assertArrayEquals(image, VCard.callingCard(old.toByteArray()))
     }
 
     @Test

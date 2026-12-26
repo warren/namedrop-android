@@ -98,8 +98,7 @@ import java.time.format.FormatStyle
 
 /**
  * "Your card": shows the card we send; tapping it opens the editor in a sheet over the screen
- * (once that has [arrived], if it's sliding in). (Sharing a contact into the app from elsewhere also sets it; see
- * [ImportCardActivity].)
+ * (once that has [arrived], if it's sliding in).
  */
 @Composable
 fun MyCardSection(onSave: (ContactCard) -> Unit, startTyping: Boolean = false, arrived: Boolean = true, showTitle: Boolean = true) {

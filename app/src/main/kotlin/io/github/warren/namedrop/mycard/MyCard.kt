@@ -12,7 +12,7 @@ import java.io.File
 /** The user's own card, sent to iPhones when they tap Share. Kept in app-private storage as a vCard. */
 object MyCard {
     /** Large enough for a contact photo; far below the QUIC stream buffer. */
-    const val MAX_BYTES = 2 * 1024 * 1024
+    private const val MAX_BYTES = 2 * 1024 * 1024
 
     private val _card = MutableStateFlow<ContactCard?>(null)
     val card: StateFlow<ContactCard?> = _card.asStateFlow()

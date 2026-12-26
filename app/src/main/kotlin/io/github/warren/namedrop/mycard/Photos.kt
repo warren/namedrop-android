@@ -23,13 +23,7 @@ object Photos {
 
     /** Decodes [uri] for a poster: up to 1.5 times what filling a [width] x [height] screen takes, to leave room to zoom. */
     fun decodeToFill(context: Context, uri: Uri, width: Int, height: Int): Bitmap =
-        decodeToFill(ImageDecoder.createSource(context.contentResolver, uri), width, height)
-
-    fun decodeToFill(image: ByteArray, width: Int, height: Int): Bitmap =
-        decodeToFill(ImageDecoder.createSource(ByteBuffer.wrap(image)), width, height)
-
-    private fun decodeToFill(source: ImageDecoder.Source, width: Int, height: Int): Bitmap =
-        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val w = info.size.width.toDouble()
             val h = info.size.height.toDouble()
