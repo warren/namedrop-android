@@ -35,15 +35,15 @@
         - Firstly, NameDrop doesn't do this -- you can check its source code.
         - Secondly, Android apps in general are already permitted to access the internet without notifying their user. So there's not really much NameDrop can do with this permission that other apps couldn't already do.
     - I recommend using a **wired connection to a computer with [adb](https://developer.android.com/tools/releases/platform-tools) installed** to run this command, but you can also theoretically do it via a terminal on the Android phone. Instructions are in the app.
-3) Done!
+5) Done!
 
 
 ## How it works
 
 ### Short version
-When you exchange contacts, NameDrop will first wait to detect an iPhone over NFC. When it finds one, it performs a key exchange, then piggybacks on Android's Quick Share software (which is iPhone-compatible by design) to send and receive contact data.
+When you exchange contacts, NameDrop will first wait to detect an iPhone over NFC. When it finds one, it performs a key exchange to introduce itself, then piggybacks on Android's built-in Quick Share software to send and receive contact data via peer-to-peer WiFi.
 
-The code in this repo mainly provides a translation layer between iPhone data protocols <--> Android data protocols, plus a nice UI themed to look like iOS 18.
+The code in this repo mainly provides a translation layer between iPhone data transfer protocols <--> Android data transfer protocols, plus a nice UI themed to look like iOS 18.
 
 ### Long version
 
@@ -65,7 +65,9 @@ The code in this repo mainly provides a translation layer between iPhone data pr
 
 ## Limitations
 
-The NameDrop app must be open while bumping phones. This is because Android doesn't permit sending NFC signals from the background (without enabling invasive app permissions that I've avoided on purpose). For quicker access to NameDrop though, you may add its [shortcut tile](docs/images/tile.png) to Quick Settings.
+The NameDrop app must be open while bumping phones. This is because Android doesn't permit sending NFC signals from the background (while this is possible, it requires invasive app permissions that I've avoided on purpose). For quicker access to NameDrop though, you may add its [shortcut tile](docs/images/tile.png) to Quick Settings.
+
+Also, there is a minor limitation when using Android Contacts to import an existing contact card: the Calling Card/Poster image will not be imported. For some weird reason those images are stored behind Google Play Services, not the Contacts app. Exporting works fine though and you can set the poster image manually in NameDrop.
 
 ## Running this locally
 
