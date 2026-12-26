@@ -34,7 +34,7 @@
     - If you're like me and curious about the worst case scenario: NameDrop could theoretically use this permission to bypass your VPN or use a VPN that's already running (to send traffic to the internet).
         - Firstly, NameDrop doesn't do this -- you can check its source code.
         - Secondly, Android apps in general are already permitted to access the internet without notifying their user. So there's not really much NameDrop can do with this permission that other apps couldn't already do.
-    - I recommend using a **wired connection to a computer with [adb](https://developer.android.com/tools/releases/platform-tools) installed** to run this command, but you can also theoretically do it via a terminal on the Android phone. Instructions are in the app.
+    - I recommend using a **wired connection to a computer with [adb](https://developer.android.com/tools/releases/platform-tools) installed** to run this command, but you can also theoretically do it via Termux on the Android phone. Instructions are in the app.
 5) Done!
 
 

@@ -134,11 +134,12 @@
     <string name="setup_usb_connect">Plug your phone into your computer</string>
     <string name="setup_run_computer">On your computer, run:</string>
     <string name="setup_run">Run:</string>
-    <string name="setup_wireless_debugging">Go to **Settings** &gt; **System** &gt; [**Developer Options**](android.settings.APPLICATION_DEVELOPMENT_SETTINGS), then turn on **Wireless Debugging**</string>
-    <string name="setup_terminal_app">Install a terminal app on Android, such as [Termux](https://termux.dev/en/)</string>
-    <string name="setup_terminal_install">In the terminal, install `adb`:</string>
-    <string name="setup_terminal_pair">Split screen with the terminal, tap **Pair device with pairing code**, then run this and enter the code:</string>
-    <string name="setup_terminal_connect">Connect to the IP:port on the **Wireless Debugging** screen:</string>
+    <string name="setup_wireless_debugging">Go to **Settings** &gt; **System** &gt; **Developer Options** &gt; [**Wireless Debugging**](android.settings.WIRELESS_DEBUGGING) and turn it on</string>
+    <string name="setup_terminal_app">Install [Termux](https://termux.dev/en/). You need this app specifically: it\'s a Linux environment with `pkg`, the package manager used in the next step</string>
+    <string name="setup_terminal_install">In Termux, install `adb`:</string>
+    <string name="setup_terminal_split">Open **Settings** &gt; **System** &gt; **Developer Options** &gt; [**Wireless Debugging**](android.settings.WIRELESS_DEBUGGING) again, then show it in split screen with Termux, as the pairing code stops working if you leave Settings. Swipe up from the bottom and hold to see your recent apps, tap the icon above **Settings**, tap **Split screen**, then pick **Termux**</string>
+    <string name="setup_terminal_pair">On the **Wireless Debugging** screen, tap **Pair device with pairing code**. In Termux, run this with the port from that box, then enter the code:</string>
+    <string name="setup_terminal_connect">Still in split screen, scroll to **Device addresses &amp; Port** on the **Wireless Debugging** screen. In Termux, run this with the port shown there:</string>
     <string name="setup_share">Share</string>
     <string name="setup_copy">Copy</string>
     <string name="mycard_custom_label">Add Custom Label</string>

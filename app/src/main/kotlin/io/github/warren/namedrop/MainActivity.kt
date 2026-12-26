@@ -10,6 +10,7 @@ import android.nfc.NfcAdapter
 import android.nfc.cardemulation.CardEmulation
 import android.os.Bundle
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -86,6 +87,7 @@ import io.github.warren.namedrop.mycard.MyCardSection
 import io.github.warren.namedrop.setup.LinkAccess
 import io.github.warren.namedrop.setup.SetupScreen
 import io.github.warren.namedrop.setup.SetupStep
+import io.github.warren.namedrop.setup.WIRELESS_DEBUGGING
 import io.github.warren.namedrop.setup.sideways
 import kotlinx.coroutines.delay
 import io.github.warren.namedrop.nfc.EcpPoller
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** How long a screen takes to slide in or out, about as long as an iOS push. */
         const val PUSH_MS = 380
+        const val SETTINGS = "com.android.settings"
         /** About how long the system's own screens take to close over ours. */
         const val SETTLE_MS = 400L
         const val ACTION_DEBUG_OPEN_LINK = "io.github.warren.namedrop.DEBUG_OPEN_LINK"
@@ -211,10 +214,23 @@ class MainActivity : ComponentActivity() {
                 },
                 onShareCommand = ::shareCommand,
                 onCopy = ::copy,
-                onOpenSettings = { startActivity(Intent(it)) },
+                onOpenSettings = ::openSettings,
                 modifier = Modifier.padding(insets),
             )
         }
+    }
+
+    /** Opens the settings screen of [action] as an app of its own: inside NameDrop's task, split screen wouldn't list Settings. */
+    private fun openSettings(action: String) {
+        val developerOptions = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        val intent = when (action) {
+            // It has no action of its own, but holding its Quick Settings tile leads there, and apps may ask for the same.
+            WIRELESS_DEBUGGING -> Intent(TileService.ACTION_QS_TILE_PREFERENCES).setPackage(SETTINGS)
+                .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(SETTINGS, "$SETTINGS.development.qstile.AdbWirelessDebuggingDevelopmentTile"))
+            else -> Intent(action)
+        }
+        runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { startActivity(developerOptions.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     /** The app once it's set up: home, with Settings and the received cards sliding over it. */

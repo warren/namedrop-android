@@ -206,12 +206,13 @@ private fun LinkPage(command: String, @StringRes warning: Int?, onShare: () -> U
     } else {
         listOf(
             Todo(R.string.setup_terminal_app),
-            Todo(R.string.setup_terminal_install, "pkg install android-tools", "pkg install android-tools"),
+            Todo(R.string.setup_terminal_install, TERMUX_ADB, TERMUX_ADB),
             Todo(R.string.setup_dev_options),
             Todo(R.string.setup_wireless_debugging),
-            // The address is only on their screen: copy the rest, to type it after.
-            Todo(R.string.setup_terminal_pair, "adb pair IP:port", "adb pair "),
-            Todo(R.string.setup_terminal_connect, "adb connect IP:port", "adb connect "),
+            Todo(R.string.setup_terminal_split),
+            // The ports are only on their screen: copy the rest, to type them after.
+            Todo(R.string.setup_terminal_pair, "adb pair localhost:<<PAIRING_PORT>>", "adb pair localhost:"),
+            Todo(R.string.setup_terminal_connect, "adb connect localhost:<<DEBUG_PORT>>", "adb connect localhost:"),
             Todo(R.string.setup_run, command, command),
         )
     }
@@ -251,7 +252,7 @@ private fun Why(@StringRes reason: Int) {
 /**
  * Text with our strings' marks: `code` in monospace, **bold**, and [text](address) as a link ([**text**]
  * for a bold one). An address is a web page's, which gets the symbol for leaving the app, or the
- * action of one of Android's settings screens, which doesn't.
+ * action of one of Android's settings screens (or [WIRELESS_DEBUGGING]), which doesn't.
  */
 @Composable
 private fun MarkedText(text: String, onOpenSettings: (String) -> Unit) {
@@ -312,6 +313,12 @@ private fun MarkedText(text: String, onOpenSettings: (String) -> Unit) {
 }
 
 private const val OUT = "out"
+
+/** Upgrades first: a fresh Termux's libraries are too old for its newest adb, which then doesn't start. */
+private const val TERMUX_ADB = "pkg upgrade -y && pkg install -y android-tools"
+
+/** Stands for the Wireless Debugging screen in the texts' links: Android has no action for it. */
+const val WIRELESS_DEBUGGING = "android.settings.WIRELESS_DEBUGGING"
 private val Mark = Regex("""`([^`]+)`|\*\*([^*]+)\*\*|\[(\*\*)?([^]*]+)(?:\*\*)?]\(([^)]+)\)""")
 
 /** A command in monospace on its own background, with a button in the corner to copy or share it. */
