@@ -3,17 +3,24 @@ package io.github.warren.namedrop.mycard
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.flow.collectLatest
@@ -74,7 +81,7 @@ import androidx.compose.ui.unit.dp
 import io.github.warren.namedrop.AppLog
 import io.github.warren.namedrop.R
 import io.github.warren.namedrop.mycard.ContactCard.Label
-import io.github.warren.namedrop.poster.PosterThumbnail
+import io.github.warren.namedrop.poster.rememberPosterImage
 import io.github.warren.namedrop.ui.Callout
 import io.github.warren.namedrop.ui.IosSheet
 import io.github.warren.namedrop.ui.Avatar
@@ -548,12 +555,23 @@ private fun PhotoPicker(state: CardEditorState, modifier: Modifier) {
         remove = stringResource(R.string.mycard_remove_photo),
         onRemove = if (state.photo != null) ({ state.photo = null; MyCard.savePhoto(context, null) }) else null,
     ) {
-        Avatar(state.build().fullName, state.photo, PICTURE_HEIGHT, Modifier.clickable(onClick = open))
+        val photo = remember(state.photo) {
+            state.photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+        }
+        val spot = remember { PictureSpot() }
+        val view = stringResource(R.string.mycard_view_photo)
+        Avatar(
+            state.build().fullName, photo, PICTURE_HEIGHT,
+            Modifier.pictureSpot(spot).clip(CircleShape)
+                .clickable(onClickLabel = if (photo != null) view else null) { if (photo != null) spot.open = true else open() },
+        )
+        if (photo != null && spot.open) PictureViewer(spot, photo, aspect = 1f, corner = null, stringResource(R.string.mycard_your_photo))
     }
 }
 
 /** The photo and the poster stand side by side, equally tall. */
 private val PICTURE_HEIGHT = 120.dp
+private val POSTER_CORNER = 10.dp
 
 /** A picture on the card with its links under it: add or replace, then remove if there's one. */
 @Composable
@@ -628,15 +646,25 @@ private fun PosterPicker(state: CardEditorState, modifier: Modifier) {
         onRemove = if (poster != null && !state.makingPoster) ({ state.poster = null; MyPoster.save(context, null) }) else null,
     ) {
         val width = PICTURE_HEIGHT * MyPoster.WIDTH / MyPoster.HEIGHT
+        val image = poster?.let { rememberPosterImage(it.poster, with(LocalDensity.current) { width.roundToPx() }) }
+        val spot = remember { PictureSpot() }
+        val canView = image != null && !state.makingPoster
+        val view = stringResource(R.string.mycard_view_poster)
         Box(
-            Modifier.size(width, PICTURE_HEIGHT).clip(RoundedCornerShape(10.dp)).background(Ios.colors.fill).clickable(onClick = open),
+            Modifier.size(width, PICTURE_HEIGHT).pictureSpot(spot).clip(RoundedCornerShape(POSTER_CORNER)).background(Ios.colors.fill)
+                .clickable(onClickLabel = if (canView) view else null) { if (canView) spot.open = true else if (poster == null) open() },
             contentAlignment = Alignment.Center,
         ) {
-            if (poster != null) PosterThumbnail(poster.poster, width)
+            if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             when {
                 state.makingPoster -> CircularProgressIndicator(Modifier.size(22.dp), color = Ios.colors.label, strokeWidth = 2.dp)
                 poster == null -> EditCircle(add = true)
             }
+        }
+        if (poster != null && image != null && spot.open) {
+            // The small one shows until the sharp one is ready.
+            val sharp = rememberPosterImage(poster.poster, LocalWindowInfo.current.containerSize.width)
+            PictureViewer(spot, sharp ?: image, MyPoster.HEIGHT.toFloat() / MyPoster.WIDTH, POSTER_CORNER, stringResource(R.string.mycard_your_poster))
         }
     }
 }

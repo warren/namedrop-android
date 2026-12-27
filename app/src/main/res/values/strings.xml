@@ -72,6 +72,11 @@
     <string name="mycard_add_poster">Add Poster</string>
     <string name="mycard_edit_poster">Replace Poster</string>
     <string name="mycard_remove_poster">Remove Poster</string>
+    <string name="mycard_your_photo">Your photo</string>
+    <string name="mycard_your_poster">Your poster</string>
+    <string name="mycard_view_photo">View photo</string>
+    <string name="mycard_view_poster">View poster</string>
+    <string name="mycard_close_picture">Close</string>
     <string name="mycard_crop_poster">Crop Poster</string>
     <string name="mycard_choose">Choose</string>
     <string name="mycard_my_info">Import from My Info</string>

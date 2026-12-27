@@ -3,7 +3,6 @@ package io.github.warren.namedrop.poster
 import android.graphics.ImageDecoder
 import android.graphics.Rect as AndroidRect
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -110,16 +109,11 @@ fun PosterCard(name: String, height: Dp, modifier: Modifier = Modifier, line: @C
     Box(Modifier.height(37.dp), contentAlignment = Alignment.Center) { line() }
 }
 
-/** Just the poster's photo, [width] wide, for a small preview. */
+/** The poster's photo in one piece, [px] wide; null until it's ready. */
 @Composable
-fun PosterThumbnail(poster: Poster, width: Dp, modifier: Modifier = Modifier) {
-    val height = width * (poster.visible.h / poster.visible.w).toFloat()
-    val px = with(LocalDensity.current) { width.roundToPx() }
-    val image by produceState<ImageBitmap?>(null, poster, px) {
-        value = withContext(Dispatchers.Default) { runCatching { CallingCard.flatten(poster, px).asImageBitmap() }.getOrNull() }
-    }
-    Box(modifier.size(width, height)) { image?.let { Image(it, contentDescription = null, Modifier.fillMaxSize()) } }
-}
+fun rememberPosterImage(poster: Poster, px: Int): ImageBitmap? = produceState<ImageBitmap?>(null, poster, px) {
+    value = withContext(Dispatchers.Default) { runCatching { CallingCard.flatten(poster, px).asImageBitmap() }.getOrNull() }
+}.value
 
 @Composable
 private fun Layers(list: List<Placed>) {
