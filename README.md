@@ -66,6 +66,8 @@ The NameDrop app must be open while bumping phones. This is because Android does
 
 There is also a minor limitation when using Android Contacts to import an existing contact card: in this scenario, the Calling Card/Poster image will not be imported. This is because, for some weird reason, those images are stored behind Google Play Services, not in the Android Contacts app. Exporting works fine though and you can set the missing poster image manually in NameDrop.
 
+VPN apps (e.g. Tailscale) may also stop NameDrop from exchanging contacts while they're on. If that happens, exclude NameDrop in your VPN's split tunneling settings, or turn the VPN off while bumping phones.
+
 ## Running this locally
 
 You need JDK 17, the Android SDK (API level 37.2), and a real Android phone, since an emulator can't use NFC or connect to an iPhone over AirDrop.
