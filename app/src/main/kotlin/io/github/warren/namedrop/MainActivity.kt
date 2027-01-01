@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import io.github.warren.namedrop.ui.Chevron
 import io.github.warren.namedrop.ui.BumpHeader
 import io.github.warren.namedrop.ui.Monogram
+import io.github.warren.namedrop.ui.NearGlow
 import io.github.warren.namedrop.ui.PillButton
 import io.github.warren.namedrop.ui.Section
 import io.github.warren.namedrop.ui.SectionRow
@@ -435,10 +436,14 @@ class MainActivity : ComponentActivity() {
         val log by AppLog.lines.collectAsState()
         val link by LinkController.state.collectAsState()
         val tapping by NfcState.tapping.collectAsState()
+        val near by NfcState.near.collectAsState()
 
         // At least a screen tall, so the card can sit at the very bottom; scrolls when the editor is open.
         BoxWithConstraints(Modifier.fillMaxSize().background(Ios.colors.groupedBackground)) {
         val screen = maxHeight
+        // Until the swap screen has taken over.
+        val detected = near && nfcStatus == NfcStatus.READY && link == LinkController.State.IDLE && !covered
+        NearGlow(on = detected && !hideRipple, Modifier.matchParentSize())
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
@@ -449,13 +454,15 @@ class MainActivity : ComponentActivity() {
         ) {
             BumpHeader(
                 stringResource(R.string.app_name),
-                hint = if (nfcStatus == NfcStatus.READY) stringResource(R.string.touch_iphone) else null,
-                // Still while a swap runs: from the tap until the link has closed.
-                animating = !tapping && link == LinkController.State.IDLE && !covered,
+                hint = if (nfcStatus == NfcStatus.READY) stringResource(if (detected) R.string.device_detected else R.string.touch_iphone) else null,
+                // Still while a swap runs: from the tap until the link has closed. NearGlow takes over before that.
+                animating = !tapping && link == LinkController.State.IDLE && !covered && !(detected && !hideRipple),
                 showRipple = !hideRipple,
+                strongHint = detected,
             ) {
                 IconButton(onClick = { settingsOpen = true }) {
-                    CompositionLocalProvider(LocalContentColor provides Ios.colors.tint) {
+                    // The glow has the tint's color: the icon would vanish in it.
+                    CompositionLocalProvider(LocalContentColor provides if (detected && !hideRipple) Ios.colors.label else Ios.colors.tint) {
                         SettingsIcon(stringResource(R.string.settings))
                     }
                 }

@@ -170,6 +170,7 @@ class Cover(private val context: Context, private val onClose: (reason: String) 
     private var onReceiveOnly: (() -> Unit)? = null
 
     val isAsking get() = onShare != null
+    val isShown get() = root != null
 
     fun show(text: String) {
         status = text

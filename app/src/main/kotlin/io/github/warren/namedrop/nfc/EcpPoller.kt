@@ -3,6 +3,7 @@ package io.github.warren.namedrop.nfc
 import android.app.Activity
 import android.nfc.NfcAdapter
 import android.nfc.Tag
+import android.nfc.cardemulation.CardEmulation
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -59,9 +60,19 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
         }
     }
 
+    private val cardEmulation = runCatching { CardEmulation.getInstance(adapter) }.getOrNull()
+    private val fieldListener = object : CardEmulation.NfcEventCallback {
+        override fun onRemoteFieldChanged(isDetected: Boolean) {
+            if (running) NfcState.onRemoteField(isDetected)
+        }
+    }
+
     fun start() {
         if (running) return
         running = true
+        // Only for the hint on the home screen, so a phone that can't do this loses nothing else.
+        runCatching { cardEmulation?.registerNfcEventCallback(activity.mainExecutor, fieldListener) }
+            .onFailure { AppLog.i("no news of nearby NFC fields: $it") }
         handler.post(turnOn)
     }
 
@@ -70,6 +81,8 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
         handler.removeCallbacks(turnOn)
         handler.removeCallbacks(turnOff)
         disable()
+        runCatching { cardEmulation?.unregisterNfcEventCallback(fieldListener) }
+        NfcState.clearNear()
         onStatus("stopped")
     }
 

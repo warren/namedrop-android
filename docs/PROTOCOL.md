@@ -523,6 +523,13 @@ mid-exchange, and then the iPhone sits on "Waiting" while the Pixel says "Sharin
 During the swap, Quick Share and our cover are on top of everything. A consent prompt inside our
 own activity is invisible, so the user can't answer it, and the iPhone gets Receive Only after 55 s.
 
+- Put the cover up right after the `6A88` redirect, about a second before the link opens, so the phone
+  reacts as soon as the iPhone does. Not at the first SELECT: drawing it blocks the main thread, which
+  also answers the iPhone, while after the redirect the iPhone is quiet for ~0.9 s. Take it down again
+  if neither a resume nor the link follows.
+- An earlier sign: `CardEmulation.NfcEventCallback.onRemoteFieldChanged` (Android 16) reports a reader's
+  field. The iPhone's was there up to 3.6 s before its SELECT, but any reader sets it off, so it's only
+  good for a hint.
 - Show the choice **on the cover** as soon as the iPhone connects (`/Hello` in the card role;
   before `/Exchange` in the reader role).
 - **Show one prompt only.** After the kick ends, don't show a second, stale prompt in the activity.
@@ -545,6 +552,7 @@ first drop as failure.
 
 ```
 t=0.00  SELECT boop, ServerInfo swap, capabilities -> 6A88
+t=0.1   cover up ("Connecting…")
 t=1.1   iPhone re-selects and resumes        -> open Quick Share under the cover
 t=2.3   mosey0 up (Network 138) ... gone at t=2.7 (flap)
 t=3.7   mosey0 up again (Network 139), bound, listeners up, ANNOUNCING

@@ -23,6 +23,9 @@ object NfcState {
     /** Covers the handshake until the link opens (about 1 s after the resume). */
     private const val TAP_HOLD_MS = 6_000L
 
+    /** An iPhone's field comes and goes; up to 2.5 s apart was seen before it selected us. */
+    private const val NEAR_HOLD_MS = 3_000L
+
     lateinit var card: SnapCard
         private set
 
@@ -37,6 +40,30 @@ object NfcState {
     private val _tapping = MutableStateFlow(false)
     val tapping: StateFlow<Boolean> = _tapping.asStateFlow()
     private val endTap = Runnable { _tapping.value = false }
+
+    /**
+     * True while another device's NFC field reaches us: often an iPhone, a few seconds before it
+     * selects us, but it can be any reader. Only good for a hint on the screen.
+     */
+    private val _near = MutableStateFlow(false)
+    val near: StateFlow<Boolean> = _near.asStateFlow()
+    private val endNear = Runnable { _near.value = false }
+
+    /** Main thread. */
+    fun onRemoteField(on: Boolean) {
+        main.removeCallbacks(endNear)
+        if (!on) main.postDelayed(endNear, NEAR_HOLD_MS)
+        else if (!_near.value) {
+            _near.value = true
+            AppLog.i("an NFC field is near")
+        }
+    }
+
+    /** Nobody listens for fields any more (the app left the screen). */
+    fun clearNear() {
+        main.removeCallbacks(endNear)
+        _near.value = false
+    }
 
     private lateinit var app: Context
 
@@ -62,13 +89,18 @@ object NfcState {
         }
         when (event) {
             is SnapEvent.Resumed -> LinkController.onHandshakeDone(event.listener)
-            is SnapEvent.Redirected -> main.postDelayed({
-                // No resume came back: the notes say to try the link anyway.
-                if (card.phase == SnapCard.Phase.REDIRECTED) {
-                    AppLog.i("no resume within $KICK_FALLBACK_MS ms; opening the link anyway")
-                    LinkController.onHandshakeDone(card.listenerUuid)
-                }
-            }, KICK_FALLBACK_MS)
+            is SnapEvent.Redirected -> {
+                main.postDelayed({
+                    // No resume came back: the notes say to try the link anyway.
+                    if (card.phase == SnapCard.Phase.REDIRECTED) {
+                        AppLog.i("no resume within $KICK_FALLBACK_MS ms; opening the link anyway")
+                        LinkController.onHandshakeDone(card.listenerUuid)
+                    }
+                }, KICK_FALLBACK_MS)
+                // Not at the first select: drawing the cover blocks the thread that answers the
+                // iPhone. Here it's quiet for the ~0.9 s until the resume.
+                LinkController.expect()
+            }
             else -> Unit
         }
     }

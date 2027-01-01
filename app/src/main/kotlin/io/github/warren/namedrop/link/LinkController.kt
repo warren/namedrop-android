@@ -68,6 +68,8 @@ object LinkController {
     private const val AFTER_PEER_CLOSE_MS = 1_500L
     private const val ANNOUNCE_EVERY_MS = 2_000L
     private const val NO_LINK_HINT_MS = 8_000L
+    /** The cover of [expect] goes again if no handshake follows: a bit after NfcState's own fallback. */
+    private const val EXPECT_MS = 3_500L
     /** Reader role: how long to look for the iPhone's listener over mDNS. */
     private const val FIND_BUDGET_MS = 15_000L
 
@@ -100,7 +102,24 @@ object LinkController {
     private var exchangeSent = false
     /** Our user's answer: true = Share. Completed by the cover, a timeout, or the link closing. */
     @Volatile private var choice = CompletableFuture<Boolean>()
-    private val cover by lazy { Cover(app) { reason -> link.post { close(reason) } } }
+    private val cover by lazy {
+        Cover(app) { reason ->
+            if (expecting) dismissed = true
+            stopExpecting()
+            link.post { close(reason) }
+        }
+    }
+
+    /** The cover is up, but the NFC handshake isn't finished yet. Main thread only, as is [dismissed]. */
+    private var expecting = false
+    /** The user cancelled while [expecting]: the handshake that follows opens no link. */
+    private var dismissed = false
+    private val expectOver = Runnable {
+        if (!expecting) return@Runnable
+        stopExpecting()
+        AppLog.i("the iPhone didn't come back: closing the cover")
+        cover.hide()
+    }
 
     fun init(context: Context, identity: Identity) {
         app = context.applicationContext
@@ -113,10 +132,37 @@ object LinkController {
     private fun deviceName(): String =
         Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: android.os.Build.MODEL
 
-    /** Card role: the iPhone resumed the SNAP session, so NFC is finished and the link can open. */
-    fun onHandshakeDone(listenerUuid: UUID?) = link.post {
-        if (listenerUuid == null) return@post AppLog.e("handshake done but no listener UUID; not opening the link")
-        open(listenerUuid, null)
+    /**
+     * Card role: an iPhone is halfway through the handshake and comes back in about a second. Shows
+     * the cover already, so the phone reacts as soon as the iPhone does. Main thread.
+     */
+    fun expect() {
+        dismissed = false
+        if (isActive || (cover.isShown && !expecting)) return // a swap is still on screen
+        expecting = true
+        main.removeCallbacks(expectOver)
+        main.postDelayed(expectOver, EXPECT_MS)
+        cover.show(app.getString(R.string.cover_connecting))
+    }
+
+    private fun stopExpecting() {
+        expecting = false
+        main.removeCallbacks(expectOver)
+    }
+
+    /** Card role: the iPhone resumed the SNAP session, so NFC is finished and the link can open. Main thread. */
+    fun onHandshakeDone(listenerUuid: UUID?) {
+        if (dismissed) {
+            dismissed = false
+            return AppLog.i("cancelled during the handshake; not opening the link")
+        }
+        if (listenerUuid == null) {
+            if (expecting) cover.hide()
+            stopExpecting()
+            return AppLog.e("handshake done but no listener UUID; not opening the link")
+        }
+        stopExpecting()
+        link.post { open(listenerUuid, null) }
     }
 
     /**

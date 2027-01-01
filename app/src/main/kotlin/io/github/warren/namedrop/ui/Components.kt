@@ -1,5 +1,6 @@
 package io.github.warren.namedrop.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.annotation.DrawableRes
@@ -487,6 +488,8 @@ fun BumpHeader(
     animating: Boolean = true,
     /** The rings; off leaves the glow, title and hint. */
     showRipple: Boolean = true,
+    /** The hint matters right now: it stands out. */
+    strongHint: Boolean = false,
     trailing: @Composable () -> Unit,
 ) {
     val tint = Ios.colors.tint
@@ -544,7 +547,15 @@ fun BumpHeader(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(title, style = Ios.type.largeTitle, color = Ios.colors.label)
-            if (hint != null) Text(hint, style = Ios.type.callout, color = Ios.colors.secondaryLabel)
+            if (hint != null) Crossfade(hint to strongHint, label = "hint") { (text, strong) ->
+                Text(
+                    text,
+                    style = Ios.type.callout,
+                    color = if (strong) Ios.colors.label else Ios.colors.secondaryLabel,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+                )
+            }
         }
     }
 }

@@ -2,6 +2,7 @@
     <string name="app_name">NameDrop</string>
     <string name="hce_description">NameDrop contact exchange</string>
     <string name="touch_iphone">Touch to iPhone</string>
+    <string name="device_detected">Device detected. Keep holding…</string>
     <string name="nfc_off">NFC is off. You must enable NFC to use NameDrop.</string>
     <string name="nfc_settings">Turn on NFC</string>
     <string name="nfc_missing">This phone has no NFC card emulation.</string>
