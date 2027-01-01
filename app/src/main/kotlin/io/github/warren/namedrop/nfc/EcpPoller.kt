@@ -121,7 +121,11 @@ class EcpPoller(private val activity: Activity, private val adapter: NfcAdapter)
                 runCatching { adapter.isReaderModeAnnotationSupported }.getOrDefault(true)
 
         const val ON_MS = 500L
-        const val OFF_MS = 2_000L
+        /**
+         * An iPhone that first read us as a plain tag needs this long to come back for NameDrop:
+         * with 2 s, 11 of 20 bumps worked; with 3 s, 19 of 20 (PROTOCOL.md 2.1).
+         */
+        const val OFF_MS = 3_000L
         private const val BUSY_RECHECK_MS = 250L
 
         /**

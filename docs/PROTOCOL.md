@@ -84,10 +84,20 @@ header
 - **It only works in the foreground.** Reader mode belongs to the resumed activity. Re-arm in every
   `onResume`.
 - **Duty cycle.** While reader mode is on, the phone is a reader and can't be polled as a card. The
-  working cycle was 500 ms with reader mode on (annotated frames out), then 2000 ms off (we're
+  working cycle is 500 ms with reader mode on (annotated frames out), then 3000 ms off (we're
   a card the iPhone can poll). NfcService ignores annotation changes when it compares configs, so
   to push a new payload, re-arm with a different tech mask (e.g. toggle NFC-V) so it really
   reconfigures.
+- **Why 3000 ms off.** Measured on 2026-12-31 with a Pixel 10 and one iPhone: 40 bumps of up to 10 s
+  in random order. With 2000 ms off, 11 of 20 reached the boop applet; with 3000 ms, 19 of 20. In
+  every miss the iPhone had read us as a plain tag (SELECT `D2760000850101`) instead. After such a
+  read it came back for the boop applet in 3 of 12 bumps with 2000 ms and in 14 of 15 with 3000 ms.
+  The boop SELECT almost always came 1.9 s after the annotated frames stopped, with either setting.
+  So with 2000 ms the next burst starts right after the iPhone's visit, when it seems to miss it
+  (our reading: it's still busy with the tag), and the two phones stay in step. Three tries from
+  before a restart of the test (all misses, two of them with 3000 ms) aren't counted.
+- **Other NFC chips get in the way.** A bank card in the phone's case was detected in nearly every
+  cycle. How many bumps that costs wasn't measured.
 - **Observed:** Pixel 10's NFC chip airs the frame unhooked and unrooted. The iPhone shows
   "AirDrop / Keep holding nearby to share".
 
