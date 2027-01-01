@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.warren.namedrop"
         minSdk = 36 // Android 16: the first whose NFC can send the ECP frame
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     buildTypes {
